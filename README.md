@@ -54,6 +54,49 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 gem 'lex-agentic-homeostasis'
 ```
 
+## Regulation during a GAIA tick
+
+The `regulate` operation on
+`Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis`
+uses `extensions.agentic.homeostasis.regulation`. For example, to respond more
+strongly to measured prediction errors while reducing the correction for high
+cognitive load, set the following overrides.
+
+```yaml
+extensions:
+  agentic:
+    homeostasis:
+      regulation:
+        gains:
+          prediction_accuracy: 0.25
+          cognitive_load: 0.2
+        setpoints:
+          prediction_accuracy:
+            target: 0.7
+            tolerance: 0.1
+```
+
+The next measured tick reads a fresh policy. A new target replaces the learned
+target only for that subsystem. Gain and tolerance changes preserve learned
+targets. An idle tick keeps the previous modulation and load. The regulator
+uses measured accuracy and never substitutes prediction confidence.
+
+| Key | Default and meaning |
+| --- | --- |
+| `setpoints`, `gains` | The [seven subsystem defaults](lib/legion/extensions/agentic/homeostasis/core/helpers/constants.rb) supply targets, tolerances and correction gains. A gain of zero disables correction for that subsystem. |
+| `deadband_ratio`, `signal_threshold` | Ignore errors within 0.1 times the tolerance. Label corrections of magnitude at most 0.01 as `hold`. |
+| `max_dampen`, `max_amplify`, `max_deviation` | The signed correction bounds are −0.5 and 0.5. Deviation ratios are capped at 3. Deployments can narrow these bounds. |
+| `adaptation_alpha` | Move in-tolerance targets by 0.05 of the error when load is healthy. Zero disables adaptation. |
+| `health` | The fraction of subsystems within tolerance determines the label. Lower bounds are `stable` 0.8, `compensating` 0.6, `strained` 0.4 and `dysregulated` 0.2. Below those bounds the label is `critical`. |
+| `allostatic` | `accumulation` is 0.05 per unit of deviation and `decay_rate` is 0.02 per subsystem in tolerance. The upper bounds for `healthy`, `elevated` and high load are 0.3, 0.6 and 0.85. Load above the `critical` threshold of 0.85 is critical. |
+| `history_limit`, `allostatic.history_limit` | Retain up to 100 measurements per subsystem and 200 load samples. Shorter limits apply on the next write. |
+
+Omitted values keep their [defaults](lib/legion/extensions/agentic/homeostasis/settings.rb).
+Use finite fractions between zero and one for targets, tolerances, gains,
+rates and thresholds. Tolerances and deviation caps must be positive. History
+limits must be positive integers. Unknown keys, reversed thresholds and
+invalid bounds raise `ArgumentError` before changing the regulation state.
+
 ## Autonomous model work
 
 `Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget`

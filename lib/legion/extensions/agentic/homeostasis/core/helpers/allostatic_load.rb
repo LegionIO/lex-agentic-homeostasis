@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulator'
+
 module Legion
   module Extensions
     module Agentic
@@ -10,32 +13,40 @@ module Legion
               attr_reader :load, :history, :peak_load
 
               def initialize
+                @policy = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current[:allostatic]
                 @load = 0.0
                 @peak_load = 0.0
                 @history = []
               end
 
               def update(regulator)
+                # Injected regulators only have to supply setpoints. The native
+                # regulator also shares the validated snapshot for this tick.
+                @policy = if regulator.is_a?(Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator)
+                            regulator.policy[:allostatic]
+                          else
+                            Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current[:allostatic]
+                          end
                 in_tolerance, deviating = regulator.setpoints.values.partition(&:within_tolerance?)
 
-                accumulation = deviating.sum { |sp| sp.deviation_ratio * Constants::ALLOSTATIC_ACCUMULATION }
-                recovery = in_tolerance.size * Constants::ALLOSTATIC_DECAY_RATE
+                accumulation = deviating.sum { |sp| sp.deviation_ratio * @policy[:accumulation] }
+                recovery = in_tolerance.size * @policy[:decay_rate]
 
                 @load = (@load + accumulation - recovery).clamp(0.0, 1.0)
                 @peak_load = [@peak_load, @load].max
 
                 @history << { load: @load, deviating: deviating.size, at: Time.now.utc }
-                @history = @history.last(Constants::MAX_ALLOSTATIC_HISTORY)
+                @history = @history.last(@policy[:history_limit])
 
                 @load
               end
 
               def classification
-                if @load <= Constants::ALLOSTATIC_LOAD_HEALTHY
+                if @load <= @policy[:healthy]
                   :healthy
-                elsif @load <= Constants::ALLOSTATIC_LOAD_ELEVATED
+                elsif @load <= @policy[:elevated]
                   :elevated
-                elsif @load <= Constants::ALLOSTATIC_LOAD_CRITICAL
+                elsif @load <= @policy[:critical]
                   :high
                 else
                   :critical

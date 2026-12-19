@@ -125,6 +125,122 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
     end
   end
 
+  describe 'live regulation settings' do
+    def with_regulation(**policy, &)
+      Legion::Settings.with_overlay({ extensions: { agentic: { homeostasis: { regulation: policy } } } }, &)
+    end
+
+    it 'reads the nested extension policy for each measured tick and never mutates the supplied overrides' do
+      configured = { regulation: { gains: { prediction_accuracy: 0.25 } } }
+      extensions = { agentic: { homeostasis: configured }, homeostasis: { regulation: { gains: { prediction_accuracy: 0.99 } } } }
+      allow(Legion::Settings).to receive(:[]).and_call_original
+      allow(Legion::Settings).to receive(:[]).with(:extensions).and_return(extensions)
+      runner = Object.new.extend(Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis)
+      tick = { elapsed: 9, budget: 10, prediction_engine: { accuracy: 0.1, confidence: 0.99 } }
+      first = runner.regulate(tick_results: tick)
+      expect(first.dig(:signals, :prediction_accuracy, :direction)).to be_within(1e-9).of(0.125)
+      expect(first.dig(:signals, :cognitive_load, :direction)).to be_within(1e-9).of(-0.12)
+      configured[:regulation][:gains][:prediction_accuracy] = 0.8
+      second = runner.regulate(tick_results: tick)
+      expect(second.dig(:signals, :prediction_accuracy, :direction)).to be_within(1e-9).of(0.4)
+      expect(configured).to eq(regulation: { gains: { prediction_accuracy: 0.8 } })
+      expect(runner.regulate(tick_results: { prediction_engine: { confidence: 0.01 } })[:signals]).to be_empty
+    end
+
+    it 'keeps learned targets through unrelated edits and applies target changes on the next measured tick' do
+      tick = { emotional_evaluation: { arousal: 0.5 } }
+      client.regulate(tick_results: tick)
+      point = client.regulator.setpoints.fetch(:emotional_arousal)
+      expect(point.target).to be_within(1e-9).of(0.405)
+      with_regulation(gains: { emotional_arousal: 0.5 }, adaptation_alpha: 0.0) do
+        result = client.regulate(tick_results: tick)
+        expect(result.dig(:signals, :emotional_arousal, :direction)).to be_within(1e-9).of(-0.0475)
+        expect(point.target).to be_within(1e-9).of(0.405)
+      end
+      before = client.regulation_overview
+      with_regulation(setpoints: { emotional_arousal: { target: 0.7, tolerance: 0.05 } }) do
+        expect(client.regulate(tick_results: {})[:signals]).to be_empty
+        expect(client.regulation_overview).to eq(before)
+        result = client.regulate(tick_results: tick)
+        expect(result.dig(:signals, :emotional_arousal)).to include(type: :amplify, within_tolerance: false)
+        expect(point.target).to eq(0.7)
+        expect(point.tolerance).to eq(0.05)
+        expect(point.history.size).to eq(3)
+      end
+      expect(client.regulate(tick_results: tick).dig(:signals, :emotional_arousal, :type)).to eq(:dampen)
+      expect(point.target).to be_within(1e-9).of(0.405)
+    end
+
+    it 'honors zero gain, the correction deadband, the hold threshold and narrower modulation bounds' do
+      tick = { elapsed: 9, budget: 10, prediction_engine: { accuracy: 0.1 } }
+      with_regulation(gains: { cognitive_load: 0.0 }, max_amplify: 0.04) do
+        result = client.regulate(tick_results: tick)
+        expect(result.dig(:signals, :cognitive_load)).to include(type: :hold, magnitude: 0.0)
+        expect(result.dig(:signals, :prediction_accuracy)).to include(type: :amplify, direction: 0.04)
+      end
+      with_regulation(max_dampen: -0.03, signal_threshold: 0.04) do
+        result = client.regulate(tick_results: tick)
+        expect(result.dig(:signals, :cognitive_load)).to include(type: :hold, direction: -0.03)
+      end
+      with_regulation(deadband_ratio: 0.75) do
+        result = client.regulate(tick_results: { elapsed: 7, budget: 10 })
+        expect(result.dig(:signals, :cognitive_load)).to include(type: :hold, direction: 0.0)
+      end
+    end
+
+    it 'applies the same tick policy to health, allostatic load, peak and bounded histories' do
+      tick = { elapsed: 9, budget: 10, prediction_engine: { accuracy: 0.1 } }
+      with_regulation(max_deviation: 1.0, health: { stable: 0.7 }, history_limit: 2,
+                      allostatic: { healthy: 0.1, elevated: 0.2, critical: 0.3, decay_rate: 0.01, accumulation: 0.2, history_limit: 1 }) do
+        first = client.regulate(tick_results: tick)
+        expect(first).to include(health_label: :stable, allostatic_class: :critical)
+        expect(first[:allostatic_load]).to be_within(1e-9).of(0.35)
+        expect(first.dig(:worst_deviation, :deviation_ratio)).to eq(1.0)
+        2.times { client.regulate(tick_results: tick) }
+        expect(client.regulator.setpoints[:prediction_accuracy].history.size).to eq(2)
+        expect(client.allostatic_status).to include(peak_load: 1.0, history_size: 1)
+      end
+      result = client.regulate(tick_results: { elapsed: 6, budget: 10, prediction_engine: { accuracy: 0.6 } })
+      expect(result[:allostatic_load]).to be_within(1e-9).of(0.86)
+      expect(client.allostatic_status[:peak_load]).to eq(1.0)
+    end
+
+    it 'retains subsystem order when a partial override restates the defaults' do
+      original = client.regulate(tick_results: {})
+      with_regulation(setpoints: { cognitive_load: { target: 0.6 } }) do
+        fresh = Legion::Extensions::Agentic::Homeostasis::Core::Client.new
+        expect(fresh.regulate(tick_results: {})).to eq(original)
+      end
+    end
+
+    it 'keeps injected regulator adapters compatible with the original setpoints interface' do
+      point = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint.new(name: :sample, target: 0.5, tolerance: 0.25)
+      point.update(1.0)
+      injected = Struct.new(:setpoints).new({ sample: point })
+      tracker = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::AllostaticLoad.new
+      with_regulation(allostatic: { accumulation: 0.2 }) do
+        expect(tracker.update(injected)).to be_within(1e-9).of(0.4)
+      end
+    end
+
+    it 'rejects unsupported names, unsafe limits and unordered thresholds before changing state' do
+      client.regulate(tick_results: tick_results)
+      previous = client.regulation_overview
+      invalid = [nil, false, { unknown: true }, { gains: { extra: 0.4 } }, { gains: { prediction_accuracy: Float::NAN } },
+                 { setpoints: { cognitive_load: { tolerance: 0 } } }, { setpoints: { cognitive_load: { target: 1.1 } } },
+                 { setpoints: { memory_health: nil } }, { health: { strained: 0.6 } }, { adaptation_alpha: -1 },
+                 { max_amplify: 0.51 }, { max_dampen: -0.51 }, { max_deviation: 0 }, { history_limit: 101 },
+                 { signal_threshold: '0.1' }, { deadband_ratio: Float::INFINITY }, { allostatic: { history_limit: 201 } },
+                 { allostatic: { critical: 0.5 } }, { allostatic: { accumulation: -1 } }]
+      invalid.each do |value|
+        Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { regulation: value } } }) do
+          expect { client.regulate(tick_results: tick_results) }.to raise_error(ArgumentError, /regulation/)
+          expect(client.regulation_overview).to eq(previous)
+        end
+      end
+    end
+  end
+
   describe '#modulation_for' do
     before { client.regulate(tick_results: tick_results) }
 

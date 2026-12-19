@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
+
 module Legion
   module Extensions
     module Agentic
@@ -11,18 +13,32 @@ module Legion
 
               def initialize(name:, target:, tolerance:)
                 @name = name
-                @target = target.to_f
+                @configured_target = @target = target.to_f
                 @tolerance = tolerance.to_f
                 @current_value = @target
                 @error = 0.0
                 @history = []
               end
 
+              # A gain or tolerance edit must not erase the learned target.
+              # An explicit target change replaces only this subsystem's baseline.
+              def apply_policy!(policy:, **)
+                point = policy[:setpoints].fetch(@name)
+                @policy = policy
+                @tolerance = point[:tolerance].to_f
+                return if @configured_target == point[:target]
+
+                @configured_target = @target = point[:target].to_f
+                @current_value = @target if @history.empty?
+                @error = @current_value - @target
+              end
+
               def update(observed_value)
+                limit = policy[:history_limit]
                 @current_value = observed_value.to_f
                 @error = @current_value - @target
                 @history << { value: @current_value, error: @error, at: Time.now.utc }
-                @history = @history.last(Constants::MAX_REGULATION_HISTORY)
+                @history = @history.last(limit)
                 @error
               end
 
@@ -33,10 +49,10 @@ module Legion
               def deviation_ratio
                 return 0.0 if @tolerance.zero?
 
-                (@error.abs / @tolerance).clamp(0.0, 3.0)
+                (@error.abs / @tolerance).clamp(0.0, policy[:max_deviation])
               end
 
-              def adapt_target(alpha: Constants::SETPOINT_ADAPTATION_ALPHA)
+              def adapt_target(alpha: policy[:adaptation_alpha])
                 @target += (alpha * @error)
                 @target = @target.clamp(0.0, 1.0)
               end
@@ -72,6 +88,11 @@ module Legion
               end
 
               private
+
+              # Directly constructed setpoints have no owning regulator.
+              def policy
+                @policy || Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
+              end
 
               def linear_slope(values)
                 n = values.size

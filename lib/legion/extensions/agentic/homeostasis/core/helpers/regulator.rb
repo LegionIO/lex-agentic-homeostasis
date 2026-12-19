@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
+require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,15 +10,21 @@ module Legion
         module Core
           module Helpers
             class Regulator
-              attr_reader :setpoints, :signals, :regulation_count
+              attr_reader :setpoints, :signals, :regulation_count, :policy
 
               def initialize
+                @policy = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
                 @setpoints = build_setpoints
                 @signals = {}
                 @regulation_count = 0
               end
 
               def regulate(observations)
+                current = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
+                unless current == @policy
+                  @setpoints.each_value { |point| point.apply_policy!(policy: current) }
+                  @policy = current
+                end
                 @regulation_count += 1
                 new_signals = {}
 
@@ -24,7 +33,7 @@ module Legion
                   next unless sp
 
                   error = sp.update(value)
-                  gain = Constants::REGULATION_GAIN.fetch(subsystem, 0.2)
+                  gain = @policy[:gains].fetch(subsystem)
                   signal = compute_signal(error, sp.tolerance, gain)
 
                   new_signals[subsystem] = {
@@ -49,10 +58,13 @@ module Legion
 
               def health_label
                 health = regulation_health
-                Constants::REGULATION_HEALTH.each do |range, label|
-                  return label if range.cover?(health)
-                end
-                :unknown
+                levels = @policy[:health]
+                return :stable if health >= levels[:stable]
+                return :compensating if health >= levels[:compensating]
+                return :strained if health >= levels[:strained]
+                return :dysregulated if health >= levels[:dysregulated]
+
+                :critical
               end
 
               def worst_deviation
@@ -89,22 +101,28 @@ module Legion
               private
 
               def build_setpoints
-                Constants::SETPOINTS.to_h do |name, config|
-                  [name, Setpoint.new(name: name, target: config[:target], tolerance: config[:tolerance])]
+                # Preserve the subsystem tie order even when only one key is overridden.
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.keys.to_h do |name|
+                  config = @policy[:setpoints].fetch(name)
+                  point = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint.new(
+                    name: name, target: config[:target], tolerance: config[:tolerance]
+                  )
+                  point.apply_policy!(policy: @policy)
+                  [name, point]
                 end
               end
 
               def compute_signal(error, tolerance, gain)
-                return 0.0 if error.abs <= tolerance * 0.1
+                return 0.0 if error.abs <= tolerance * @policy[:deadband_ratio]
 
                 correction = -error * gain
-                correction.clamp(Constants::MAX_DAMPEN, Constants::MAX_AMPLIFY)
+                correction.clamp(@policy[:max_dampen], @policy[:max_amplify])
               end
 
               def classify_signal(signal)
-                if signal < -0.01
+                if signal < -@policy[:signal_threshold]
                   :dampen
-                elsif signal > 0.01
+                elsif signal > @policy[:signal_threshold]
                   :amplify
                 else
                   :hold

@@ -2,6 +2,7 @@
 
 require 'legion/settings'
 require 'legion/settings/deep_merge'
+require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
 
 module Legion
   module Extensions
@@ -18,7 +19,27 @@ module Legion
         }.freeze
 
         def self.default_settings(**)
-          { idle_budget: V1_IDLE_BUDGET.merge(backoff_seconds: V1_IDLE_BUDGET[:backoff_seconds].dup) }
+          {
+            idle_budget: V1_IDLE_BUDGET.merge(backoff_seconds: V1_IDLE_BUDGET[:backoff_seconds].dup),
+            regulation:  {
+              setpoints: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values(&:dup),
+              gains: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::REGULATION_GAIN.dup,
+              deadband_ratio: 0.1, signal_threshold: 0.01, max_deviation: 3.0,
+              adaptation_alpha: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINT_ADAPTATION_ALPHA,
+              max_dampen: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_DAMPEN,
+              max_amplify: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_AMPLIFY,
+              history_limit: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_REGULATION_HISTORY,
+              health: { stable: 0.8, compensating: 0.6, strained: 0.4, dysregulated: 0.2 },
+              allostatic: {
+                healthy:       Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_HEALTHY,
+                elevated:      Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_ELEVATED,
+                critical:      Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_CRITICAL,
+                decay_rate:    Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_DECAY_RATE,
+                accumulation:  Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_ACCUMULATION,
+                history_limit: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_ALLOSTATIC_HISTORY
+              }
+            }
+          }
         end
       end
     end

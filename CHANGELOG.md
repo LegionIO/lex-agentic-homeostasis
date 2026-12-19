@@ -2,6 +2,7 @@
 
 ## [0.1.11] - 2026-12-18
 ### Added
+- Configure GAIA regulation targets, gains, thresholds, adaptation, load and history limits under `extensions.agentic.homeostasis.regulation`. Changes apply on the next measured tick without resetting unaffected learned targets.
 - Put `idle_budget` and `valid_idle_budget?` on the stateless `Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget` helper. Require `legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget`.
 - Configure rolling capacity, window, lease, failure streak and per-outcome backoff through `extensions.agentic.homeostasis.idle_budget`. Invalid settings deny new reservations.
 - Restore version 1 snapshots under their original terms. Version 2 retains the issuing policy so a live reservation or cooldown can survive settings changes.
