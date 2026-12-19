@@ -83,7 +83,7 @@ uses measured accuracy and never substitutes prediction confidence.
 
 | Key | Default and meaning |
 | --- | --- |
-| `setpoints`, `gains` | The [seven subsystem defaults](lib/legion/extensions/agentic/homeostasis/core/helpers/constants.rb) supply targets, tolerances and correction gains. A gain of zero disables correction for that subsystem. |
+| `setpoints`, `gains` | The [seven subsystem defaults](lib/legion/extensions/agentic/homeostasis/settings.rb) supply targets, tolerances and correction gains. A gain of zero disables correction for that subsystem. |
 | `deadband_ratio`, `signal_threshold` | Ignore errors within 0.1 times the tolerance. Label corrections of magnitude at most 0.01 as `hold`. |
 | `max_dampen`, `max_amplify`, `max_deviation` | The signed correction bounds are −0.5 and 0.5. Deviation ratios are capped at 3. Deployments can narrow these bounds. |
 | `adaptation_alpha` | Move in-tolerance targets by 0.05 of the error when load is healthy. Zero disables adaptation. |

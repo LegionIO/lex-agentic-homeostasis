@@ -2,7 +2,6 @@
 
 require 'legion/settings'
 require 'legion/settings/deep_merge'
-require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
 
 module Legion
   module Extensions
@@ -22,21 +21,30 @@ module Legion
           {
             idle_budget: V1_IDLE_BUDGET.merge(backoff_seconds: V1_IDLE_BUDGET[:backoff_seconds].dup),
             regulation:  {
-              setpoints: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values(&:dup),
-              gains: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::REGULATION_GAIN.dup,
+              setpoints: {
+                emotional_arousal:   { target: 0.4, tolerance: 0.2 },
+                curiosity_intensity: { target: 0.5, tolerance: 0.25 },
+                cognitive_load:      { target: 0.6, tolerance: 0.2 },
+                memory_health:       { target: 0.7, tolerance: 0.15 },
+                prediction_accuracy: { target: 0.6, tolerance: 0.2 },
+                trust_stability:     { target: 0.7, tolerance: 0.15 },
+                attention_breadth:   { target: 0.5, tolerance: 0.2 }
+              },
+              gains: {
+                emotional_arousal:   0.3,
+                curiosity_intensity: 0.2,
+                cognitive_load:      0.4,
+                memory_health:       0.1,
+                prediction_accuracy: 0.15,
+                trust_stability:     0.1,
+                attention_breadth:   0.2
+              },
               deadband_ratio: 0.1, signal_threshold: 0.01, max_deviation: 3.0,
-              adaptation_alpha: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINT_ADAPTATION_ALPHA,
-              max_dampen: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_DAMPEN,
-              max_amplify: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_AMPLIFY,
-              history_limit: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_REGULATION_HISTORY,
+              adaptation_alpha: 0.05, max_dampen: -0.5, max_amplify: 0.5, history_limit: 100,
               health: { stable: 0.8, compensating: 0.6, strained: 0.4, dysregulated: 0.2 },
               allostatic: {
-                healthy:       Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_HEALTHY,
-                elevated:      Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_ELEVATED,
-                critical:      Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_LOAD_CRITICAL,
-                decay_rate:    Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_DECAY_RATE,
-                accumulation:  Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::ALLOSTATIC_ACCUMULATION,
-                history_limit: Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::MAX_ALLOSTATIC_HISTORY
+                healthy: 0.3, elevated: 0.6, critical: 0.85,
+                decay_rate: 0.02, accumulation: 0.05, history_limit: 200
               }
             }
           }

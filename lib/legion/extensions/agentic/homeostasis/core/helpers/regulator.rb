@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
 require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
 require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
 
@@ -102,7 +103,7 @@ module Legion
 
               def build_setpoints
                 # Preserve the subsystem tie order even when only one key is overridden.
-                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.keys.to_h do |name|
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SUBSYSTEM_NAMES.to_h do |name|
                   config = @policy[:setpoints].fetch(name)
                   point = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint.new(
                     name: name, target: config[:target], tolerance: config[:tolerance]

@@ -5,6 +5,8 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Allostat
 
   let(:regulator) { Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.new }
 
+  let(:default_points) { Legion::Extensions::Agentic::Homeostasis.default_settings[:regulation][:setpoints] }
+
   describe '#initialize' do
     it 'starts at zero load' do
       expect(allostatic.load).to eq(0.0)
@@ -29,7 +31,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Allostat
       elevated_load = allostatic.load
 
       # Now bring everything back to normal
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] }
+      targets = default_points.transform_values { |c| c[:target] }
       regulator.regulate(targets)
       allostatic.update(regulator)
 
@@ -47,7 +49,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Allostat
       3.times { allostatic.update(regulator) }
       peak = allostatic.peak_load
 
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] }
+      targets = default_points.transform_values { |c| c[:target] }
       regulator.regulate(targets)
       allostatic.update(regulator)
 
@@ -82,7 +84,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Allostat
       regulator.regulate(emotional_arousal: 1.0)
       5.times { allostatic.update(regulator) }
 
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] }
+      targets = default_points.transform_values { |c| c[:target] }
       regulator.regulate(targets)
       5.times { allostatic.update(regulator) }
 
