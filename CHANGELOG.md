@@ -2,7 +2,12 @@
 
 ## [0.1.11] - 2026-12-18
 ### Added
-- `Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget` governs per-relationship and project model calls using a bounded rolling budget, one expiring reservation and outcome-specific backoff. Callers can validate and restore snapshots with `valid_idle_budget?`.
+- Put `idle_budget` and `valid_idle_budget?` on the stateless `Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget` helper. Require `legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget`.
+- Configure rolling capacity, window, lease, failure streak and per-outcome backoff through `extensions.agentic.homeostasis.idle_budget`. Invalid settings deny new reservations.
+- Restore version 1 snapshots under their original terms. Version 2 retains the issuing policy so a live reservation or cooldown can survive settings changes.
+
+### Dependencies
+- Require `legion-settings` 1.4.5 or later for nested extension settings and native default merging.
 
 ### Fixed
 - Homeostasis now uses observed prediction accuracy, ignores empty or failed measurements and never treats confidence as measured accuracy.

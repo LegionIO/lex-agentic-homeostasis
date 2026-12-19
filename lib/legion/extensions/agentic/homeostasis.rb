@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-require_relative 'homeostasis/version'
+require 'legion/extensions/agentic/homeostasis/version'
+require 'legion/extensions/agentic/homeostasis/settings'
 require_relative 'homeostasis/homeostasis'
 require_relative 'homeostasis/fatigue_model'
-require_relative 'homeostasis/metabolism'
+require 'legion/extensions/agentic/homeostasis/metabolism'
 require_relative 'homeostasis/rhythm'
 require_relative 'homeostasis/tempo'
 require_relative 'homeostasis/tide'

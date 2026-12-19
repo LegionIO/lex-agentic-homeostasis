@@ -56,36 +56,69 @@ gem 'lex-agentic-homeostasis'
 
 ## Autonomous model work
 
-`Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget` is a pure state transition. The host supplies epoch
-seconds, a stable SHA-256 digest of the private agent, relationship and project
-scope, and a fresh 64-character lowercase hexadecimal attempt ID per model call.
-The host commits each reservation atomically before dispatch and settles the
-matching ID afterwards. Use a transaction or version check to serialize callers.
+`Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget`
+checks, reserves and settles one model call. It holds no per-caller state and
+starts no worker. The caller supplies epoch seconds, one stable 64-character
+lowercase hexadecimal digest of the agent, person and project, and a fresh
+attempt ID in the same format. Use a transaction or a version check to serialize
+updates. Commit an allowed reservation before dispatch and settle its matching
+attempt against the latest saved state.
 
 ```ruby
-require 'legion/extensions/agentic/homeostasis/metabolism/idle_budget'
+require 'legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget'
 
-claim = Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget(
-  scope: scope, state: saved, now: now, event: :reserve, attempt_id: attempt_id
+scope = 'e' * 64
+attempt_id = 'a' * 64
+claim = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget.idle_budget(
+  scope: scope, now: 100, event: :reserve, attempt_id: attempt_id
 )
-# Only send work after claim[:allowed] and a successful commit of claim[:state].
-result = Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget(
-  scope: scope, state: latest, now: finished_at, event: :finish, attempt_id: attempt_id, outcome: :success
+# This example has one caller. A host must persist the claim and reload it before settlement.
+result = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget.idle_budget(
+  scope: scope, state: claim.fetch(:state), now: 101, event: :finish,
+  attempt_id: attempt_id, outcome: :success
 )
 ```
 
-The rolling cap is six reservations per 300 seconds. Each reservation consumes
-one slot even if the worker crashes. Its `retry_at` is the 120-second lease
-expiry. `:check` reads availability without charging. A finish reports whether
-the receipt was accepted in `allowed`. It returns the next eligible time in
-`retry_at` when work must wait. Persist its new state even on model failure.
+Every transition returns `allowed`, `reason`, `state`, `remaining` and `retry_at`.
+`:check` reads availability without spending a slot. An accepted `:reserve`
+charges immediately and returns its lease expiry in `retry_at`. A crash leaves
+the debit in place. For `:finish`, `allowed` means the receipt was accepted.
+Persist its returned state even on model failure. The next eligible time is
+the later of budget availability and the cooldown, or `nil` if neither blocks.
 
-Initial cooldowns are 15 seconds for `:busy`, 30 for `:timeout` or `:error`,
-60 for `:invalid_response` and 120 for `:provider_missing`. Consecutive
-failures double the delay up to 900 seconds. Success clears the failure streak.
-The host checks `valid_idle_budget?(scope:, state:)` on restore. Only a new
-scope starts at nil. Invalid snapshots, a backwards clock and stale receipts
-preserve the original state and grant no work.
+### Idle budget settings
+
+Override individual values under `extensions.agentic.homeostasis.idle_budget`.
+The extension merges missing keys from its [defaults](lib/legion/extensions/agentic/homeostasis/settings.rb).
+
+| Key | Default | Effect |
+| --- | ---: | --- |
+| `capacity` | 6 | Maximum reservations in a rolling window |
+| `window_seconds` | 300 | How long each debit counts |
+| `lease_seconds` | 120 | Time to settle a reservation |
+| `max_failures` | 7 | Maximum consecutive failures counted for backoff |
+| `max_backoff_seconds` | 900 | Maximum cooldown |
+| `backoff_seconds.busy` | 15 | Initial delay for a busy provider |
+| `backoff_seconds.timeout` | 30 | Initial delay after a timeout |
+| `backoff_seconds.provider_missing` | 120 | Initial delay when a provider is missing |
+| `backoff_seconds.invalid_response` | 60 | Initial delay for an invalid response |
+| `backoff_seconds.error` | 30 | Initial delay for other errors |
+
+Use positive integers within the signed 64-bit range. A lease cannot exceed the
+window. An invalid policy denies new work with `:invalid_settings`. Each consecutive
+failure doubles the initial delay for that outcome until a limit applies. Success
+clears the streak.
+
+### Restoring a budget
+
+Use `valid_idle_budget?(scope:, state:)` to check a saved snapshot. Begin with
+`nil` only for a new scope. Version 1 snapshots use the original fixed values
+shown above. Version 2 saves the policy that issued each reservation. The lease
+and its settlement keep those terms through restarts and configuration changes.
+The next check or reservation applies the current limits to the retained debits
+and honors any existing cooldown. Lowering capacity can require multiple debits
+to expire before another reservation. An invalid snapshot, a backwards clock or
+a stale receipt preserves the original state and grants no work.
 
 ## Development
 
