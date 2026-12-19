@@ -5,7 +5,7 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 ## Overview
 
 **Gem**: `lex-agentic-homeostasis`
-**Version**: 0.1.10
+**Version**: 0.1.11
 **Namespace**: `Legion::Extensions::Agentic::Homeostasis`
 
 ## Sub-Modules
@@ -54,12 +54,45 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 gem 'lex-agentic-homeostasis'
 ```
 
+## Autonomous model work
+
+`Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget` is a pure state transition. The host supplies epoch
+seconds, a stable SHA-256 digest of the private agent, relationship and project
+scope, and a fresh 64-character lowercase hexadecimal attempt ID per model call.
+The host commits each reservation atomically before dispatch and settles the
+matching ID afterwards. Use a transaction or version check to serialize callers.
+
+```ruby
+require 'legion/extensions/agentic/homeostasis/metabolism/idle_budget'
+
+claim = Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget(
+  scope: scope, state: saved, now: now, event: :reserve, attempt_id: attempt_id
+)
+# Only send work after claim[:allowed] and a successful commit of claim[:state].
+result = Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget(
+  scope: scope, state: latest, now: finished_at, event: :finish, attempt_id: attempt_id, outcome: :success
+)
+```
+
+The rolling cap is six reservations per 300 seconds. Each reservation consumes
+one slot even if the worker crashes. Its `retry_at` is the 120-second lease
+expiry. `:check` reads availability without charging. A finish reports whether
+the receipt was accepted in `allowed`. It returns the next eligible time in
+`retry_at` when work must wait. Persist its new state even on model failure.
+
+Initial cooldowns are 15 seconds for `:busy`, 30 for `:timeout` or `:error`,
+60 for `:invalid_response` and 120 for `:provider_missing`. Consecutive
+failures double the delay up to 900 seconds. Success clears the failure streak.
+The host checks `valid_idle_budget?(scope:, state:)` on restore. Only a new
+scope starts at nil. Invalid snapshots, a backwards clock and stale receipts
+preserve the original state and grant no work.
+
 ## Development
 
 ```bash
 bundle install
-bundle exec rspec        # 2277 examples, 0 failures
-bundle exec rubocop      # 0 offenses
+bundle exec rspec
+bundle exec rubocop
 ```
 
 ## License

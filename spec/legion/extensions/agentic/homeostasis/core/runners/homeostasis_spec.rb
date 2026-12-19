@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'open3'
+require 'rbconfig'
+
 RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis do
   let(:client) { Legion::Extensions::Agentic::Homeostasis::Core::Client.new }
 
@@ -17,6 +20,16 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
   end
 
   describe '#regulate' do
+    it 'loads the regulator and load model when required without an extension client' do
+      output, status = Open3.capture2e(RbConfig.ruby, '-Ilib', '-e', <<~RUBY)
+        require 'legion/extensions/agentic/homeostasis/core/runners/homeostasis'
+        runner = Object.new.extend(Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis)
+        result = runner.regulate(tick_results: { elapsed: 9, budget: 10 })
+        abort unless result[:signals][:cognitive_load][:type] == :dampen
+      RUBY
+      expect(status).to be_success, output
+    end
+
     it 'returns regulation signals' do
       result = client.regulate(tick_results: tick_results)
       expect(result).to have_key(:signals)
@@ -69,6 +82,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
         expect(result[:subsystems_regulated]).to eq(0)
       end
 
+      expect(client.homeostasis_stats[:regulation_count]).to eq(1)
       expect(client.regulation_overview).to eq(before)
       expect(client.modulation_for(subsystem: :emotional_arousal)).to eq(modulation)
     end
@@ -78,6 +92,30 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
 
       expect(result[:signals][:cognitive_load][:type]).to eq(:dampen)
       expect(client.modulation_for(subsystem: :cognitive_load)[:setpoint][:current_value]).to eq(0.9)
+    end
+
+    it 'regulates on measured rolling accuracy even when the prediction was highly confident' do
+      result = client.regulate(tick_results: { prediction_engine: { confidence: 0.98, rolling_accuracy: 0.10 } })
+      expect(result.dig(:signals, :prediction_accuracy, :type)).to eq(:amplify)
+      expect(client.modulation_for(subsystem: :prediction_accuracy).dig(:setpoint, :current_value)).to eq(0.10)
+    end
+
+    it 'accepts observed zero accuracy and gives it precedence over the rolling value' do
+      client.regulate(tick_results: { prediction_engine: { accuracy: 0.0, total_outcomes: 3, rolling_accuracy: 0.9 } })
+      expect(client.modulation_for(subsystem: :prediction_accuracy).dig(:setpoint, :current_value)).to eq(0.0)
+    end
+
+    it 'ignores unsupported, unmeasured, failed or nonfinite predictions and invalid timings' do
+      predictions = [
+        { confidence: 0.98 }, { rolling_accuracy: 0.0, resolved: [] }, { total_outcomes: 0, accuracy: 0.0 },
+        { status: :failed, accuracy: 0.5 }, { skipped: true, rolling_accuracy: 0.8 }, { meaningful: false, accuracy: 1 },
+        { accuracy: Float::NAN }, { accuracy: 1.01 }, { rolling_accuracy: '0.5' }
+      ]
+      predictions.each do |prediction|
+        tick = { prediction_engine: prediction, elapsed: Float::NAN, budget: 10 }
+        expect(client.regulate(tick_results: tick)[:signals]).to be_empty
+      end
+      expect(client.homeostasis_stats[:regulation_count]).to be_zero
     end
 
     it 'accumulates allostatic load over repeated regulation' do

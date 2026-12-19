@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.11] - 2026-12-18
+### Added
+- `Legion::Extensions::Agentic::Homeostasis::Metabolism.idle_budget` governs per-relationship and project model calls using a bounded rolling budget, one expiring reservation and outcome-specific backoff. Callers can validate and restore snapshots with `valid_idle_budget?`.
+
+### Fixed
+- Homeostasis now uses observed prediction accuracy, ignores empty or failed measurements and never treats confidence as measured accuracy.
+- Load the regulator and its supporting models when the runner is required independently.
+- Retain the 0.1.10 fixes for idle maintenance and integer timing measurements in local builds.
+
 ## [0.1.10] - 2026-10-29
 ### Fixed
 - Preserve homeostatic state and the last valid modulation during observation-free maintenance instead of replaying stale observations.

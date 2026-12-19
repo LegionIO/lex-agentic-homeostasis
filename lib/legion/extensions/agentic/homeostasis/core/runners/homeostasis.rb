@@ -1,5 +1,11 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulator'
+require 'legion/extensions/agentic/homeostasis/core/helpers/allostatic_load'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +13,9 @@ module Legion
         module Core
           module Runners
             module Homeostasis
+              include Legion::Logging::Helper
+
+              # Standalone runner hosts do not load the optional LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -86,11 +95,11 @@ module Legion
               private
 
               def regulator
-                @regulator ||= Helpers::Regulator.new
+                @regulator ||= Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.new
               end
 
               def allostatic_load
-                @allostatic_load ||= Helpers::AllostaticLoad.new
+                @allostatic_load ||= Legion::Extensions::Agentic::Homeostasis::Core::Helpers::AllostaticLoad.new
               end
 
               def extract_observations(tick_results)
@@ -124,9 +133,13 @@ module Legion
               def extract_load(tick_results)
                 elapsed = tick_results[:elapsed]
                 budget = tick_results[:budget]
-                return nil unless elapsed.is_a?(Numeric) && budget.is_a?(Numeric) && budget.positive?
+                return unless measurement?(elapsed) && measurement?(budget) && budget.positive?
 
                 (elapsed.to_f / budget).clamp(0.0, 1.0)
+              end
+
+              def measurement?(value)
+                value.is_a?(Numeric) && value.real? && value.finite? && !value.negative?
               end
 
               def extract_memory_health(tick_results)
@@ -139,9 +152,21 @@ module Legion
 
               def extract_prediction(tick_results)
                 prediction = tick_results[:prediction_engine]
-                return nil unless prediction.is_a?(Hash)
+                return unless measured_prediction?(prediction)
 
-                prediction[:accuracy] || prediction[:confidence]
+                accuracy = prediction[:accuracy].nil? ? prediction[:rolling_accuracy] : prediction[:accuracy]
+                accuracy if measurement?(accuracy) && accuracy <= 1
+              end
+
+              def measured_prediction?(prediction)
+                return false unless prediction.is_a?(Hash) && [nil, :completed, 'completed'].include?(prediction[:status])
+                return false if prediction.values_at(:skip, :skipped, :error).any? || prediction.values_at(:meaningful, :success).include?(false)
+
+                return prediction[:total_outcomes].is_a?(Integer) && prediction[:total_outcomes].positive? if prediction.key?(:total_outcomes)
+
+                # An empty prediction store reports rolling accuracy 0.0 even
+                # though no outcomes have been observed.
+                prediction[:resolved] != [] || !prediction[:accuracy].nil?
               end
 
               def extract_trust(tick_results)
