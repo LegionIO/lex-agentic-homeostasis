@@ -16,7 +16,7 @@ module Legion
               ENGINE_INIT_LOCK = Mutex.new.freeze
               private_constant :ENGINE_INIT_LOCK
 
-              def create_cognitive_variable(name:, category: :general, setpoint: nil,
+              def create_cognitive_variable(name:, category: nil, setpoint: nil,
                                             tolerance: nil, correction_rate: nil,
                                             initial_value: nil, **)
                 var = engine.create_variable(
@@ -27,7 +27,10 @@ module Legion
                   correction_rate: correction_rate,
                   initial_value:   initial_value
                 )
-                return { success: false, error: 'unknown variable category' } unless var
+                unless var
+                  disabled = Legion::Extensions::Agentic::Homeostasis.settings[:variables][:max_variables].zero?
+                  return { success: false, error: disabled ? 'variable capacity disabled' : 'unknown variable category' }
+                end
 
                 { success: true }.merge(var.to_h)
               end
@@ -73,7 +76,7 @@ module Legion
                 { success: true, category: category.to_sym, count: vars.size, variables: vars.map(&:to_h) }
               end
 
-              def most_deviated_report(limit: 5, **)
+              def most_deviated_report(limit: Legion::Extensions::Agentic::Homeostasis.settings[:variables][:report_limit], **)
                 vars = engine.most_deviated(limit: limit)
                 { success: true, limit: limit, variables: vars.map(&:to_h) }
               end

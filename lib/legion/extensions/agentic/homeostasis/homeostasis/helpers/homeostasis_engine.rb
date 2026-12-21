@@ -15,12 +15,16 @@ module Legion
                 @variables = {}
               end
 
-              def create_variable(name:, category: :general, setpoint: nil,
-                                  tolerance: nil, correction_rate: nil,
-                                  initial_value: nil, **)
-                return nil unless Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::VARIABLE_CATEGORIES.include?(category.to_sym)
+              def create_variable(name:, category: nil, setpoint: nil, tolerance: nil, correction_rate: nil, initial_value: nil, **)
+                variables = Legion::Extensions::Agentic::Homeostasis.settings[:variables]
+                category = variables[:category] if category.nil?
+                return unless category.is_a?(String) || category.is_a?(Symbol)
+                return unless Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::VARIABLE_CATEGORIES.include?(category.to_sym)
 
-                prune_if_needed
+                limit = variables[:max_variables]
+                raise ArgumentError, 'max_variables must be a nonnegative integer' unless limit.is_a?(Integer) && !limit.negative?
+                return if limit.zero?
+
                 variable = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::CognitiveVariable.new(
                   name:            name,
                   category:        category,
@@ -29,6 +33,7 @@ module Legion
                   correction_rate: correction_rate,
                   initial_value:   initial_value
                 )
+                prune_if_needed(limit: limit)
                 @variables[variable.id] = variable
                 variable
               end
@@ -47,10 +52,12 @@ module Legion
                 variable.correct!
               end
 
-              def correct_all
-                out_of_range = @variables.values.reject(&:in_range?)
-                out_of_range.each(&:correct!)
-                out_of_range.size
+              def correct_all(**)
+                @variables.values.count do |variable|
+                  before = variable.correction_count
+                  variable.correct!
+                  variable.correction_count > before
+                end
               end
 
               def drift_all(rate: nil, **)
@@ -75,7 +82,7 @@ module Legion
                 @variables.values.select { |v| v.category == cat }
               end
 
-              def most_deviated(limit: 5)
+              def most_deviated(limit: Legion::Extensions::Agentic::Homeostasis.settings[:variables][:report_limit], **)
                 @variables.values.sort_by { |v| -v.deviation }.first(limit)
               end
 
@@ -86,9 +93,8 @@ module Legion
                 (scores.sum / scores.size).round(10)
               end
 
-              def overall_balance_label
-                match = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::BALANCE_LABELS.find { |range, _| range.cover?(overall_balance) }
-                match ? match.last : :critical
+              def overall_balance_label(**)
+                Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::CognitiveVariable.balance_label(score: overall_balance)
               end
 
               def stress_index
@@ -98,7 +104,8 @@ module Legion
                 (deviations.sum / deviations.size).round(10)
               end
 
-              def homeostasis_report
+              def homeostasis_report(**)
+                limit = Legion::Extensions::Agentic::Homeostasis.settings[:variables][:summary_limit]
                 {
                   total_variables:       @variables.size,
                   in_range_count:        @variables.values.count(&:in_range?),
@@ -106,7 +113,7 @@ module Legion
                   overall_balance:       overall_balance,
                   overall_balance_label: overall_balance_label,
                   stress_index:          stress_index,
-                  most_deviated:         most_deviated(limit: 3).map(&:to_h),
+                  most_deviated:         most_deviated(limit: limit).map(&:to_h),
                   category_breakdown:    category_breakdown
                 }
               end
@@ -135,11 +142,11 @@ module Legion
                 breakdown
               end
 
-              def prune_if_needed
-                return if @variables.size < Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::MAX_VARIABLES
+              def prune_if_needed(limit:)
+                excess = @variables.size + 1 - limit
+                return unless excess.positive?
 
-                worst = @variables.values.min_by(&:balance_score)
-                @variables.delete(worst.id) if worst
+                @variables.values.min_by(excess, &:balance_score).each { |variable| @variables.delete(variable.id) }
               end
             end
           end

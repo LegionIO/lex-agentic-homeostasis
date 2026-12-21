@@ -37,25 +37,28 @@ module Legion
                 @load
               end
 
-              def recovering?
-                recent = @history.last(5)
-                return false if recent.size < 3
+              def recovering?(**)
+                trends = Legion::Extensions::Agentic::Homeostasis.settings[:trends]
+                recent = @history.last(trends[:recovery_window])
+                return false if recent.size < [2, trends[:minimum_samples]].max
 
                 recent.last[:load] < recent.first[:load]
               end
 
-              def trend(window: 20)
+              def trend(window: nil, **)
+                trends = Legion::Extensions::Agentic::Homeostasis.settings[:trends]
+                window = trends[:load_window] if window.nil?
                 recent = @history.last(window)
-                return :insufficient_data if recent.size < 3
+                return :insufficient_data if recent.size < [2, trends[:minimum_samples]].max
 
                 loads = recent.map { |h| h[:load] }
                 avg_first_half = loads[0...(loads.size / 2)].sum / (loads.size / 2).to_f
                 avg_second_half = loads[(loads.size / 2)..].sum / (loads.size - (loads.size / 2)).to_f
 
                 delta = avg_second_half - avg_first_half
-                if delta > 0.05
+                if delta > trends[:load_threshold]
                   :accumulating
-                elsif delta < -0.05
+                elsif delta < -trends[:load_threshold]
                   :recovering
                 else
                   :stable

@@ -37,8 +37,8 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
-| `Core::Actor::Regulate` | Every 30s | Preserves the most recent modulation and load until a measured tick arrives |
-| `Homeostasis::Actor::Correct` | Every 30s | Corrects all out-of-tolerance cognitive variables |
+| `Core::Actor::Regulate` | Every 30s by default | Preserves the most recent modulation and load until a measured tick arrives |
+| `Homeostasis::Actor::Correct` | Every 30s by default | Corrects all out-of-tolerance cognitive variables |
 | `FatigueModel::Actor::Update` | Every 60s | Advances fatigue depletion curve |
 | `Metabolism::Actor::Cycle` | Every 120s | Runs all metabolic cycles |
 | `Tempo::Actor::Adapt` | Every 60s | Adapts processing tempo to current load |
@@ -100,14 +100,34 @@ rates and thresholds. Tolerances and deviation caps must be positive. History
 limits must be positive integers. Unknown keys, reversed thresholds and
 invalid bounds raise `ArgumentError` before changing the regulation state.
 
+### Trend reports and timers
+
+Set report windows under `extensions.agentic.homeostasis.trends`. A setpoint
+uses the slope of the last `setpoint_window` observations (10) and a
+`setpoint_threshold` of 0.01. Allostatic load compares the two halves of
+`load_window` (20) using `load_threshold` (0.05). Recovery compares the first
+and last of `recovery_window` samples (5). Each calculation requires
+`minimum_samples` (3) and always needs at least two observations.
+
+Under `extensions.agentic.homeostasis.timers`, `regulate_seconds` and
+`correct_seconds` each default to 30. Both intervals must be positive and
+finite. The host reads them when it starts each timer.
+
 ## Cognitive variable correction
 
-Under `extensions.agentic.homeostasis.variables`, set `setpoint` (default 0.5),
-`tolerance` (0.15), `correction_rate` (0.08) and `drift_rate` (0.02).
-New variables use these defaults unless the caller supplies an explicit value.
-The correction timer acts on the hosted runner's variables every 30 seconds.
-Each standalone client has its own variables. The drift rate is read on each
-drift operation, and zero disables drift.
+The correction timer acts on the hosted runner's variables. Each standalone
+client has its own variables. Configure these keys under
+`extensions.agentic.homeostasis.variables`.
+
+| Key | Default and behavior |
+| --- | --- |
+| `category`, `setpoint`, `tolerance` | New variables start in `general` at 0.5 with tolerance 0.15. Explicit caller values take precedence. |
+| `max_variables` | Keep 100 variables. Lowering this limit evicts the least balanced entries on the next creation. Zero pauses new entries and preserves existing variables. |
+| `correction_rate`, `min_correction`, `max_correction` | New variables request 0.08. Each correction uses the current bounds, initially 0.01 to 0.3. A zero requested rate pauses that variable. A zero maximum pauses all corrections. |
+| `drift_rate` | The drift operation reads this each time. The default is 0.02 and zero disables drift. |
+| `min_balance_span`, `balance_tolerance_multiplier` | The balance score falls to zero at the larger of 0.5 and three times tolerance. |
+| `balance_thresholds`, `deviation_thresholds` | Override individual lower bounds in the [label tables](lib/legion/extensions/agentic/homeostasis/settings.rb). For example, `balance_thresholds.stable` defaults to 0.6. |
+| `report_limit`, `summary_limit` | Show five entries in the most-deviated report and three in the summary. Set either to zero for an empty list. |
 
 ```ruby
 require 'legion/extensions/agentic/homeostasis/homeostasis/client'

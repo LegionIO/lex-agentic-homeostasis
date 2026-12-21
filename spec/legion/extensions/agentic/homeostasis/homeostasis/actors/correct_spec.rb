@@ -44,6 +44,16 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Homeostasis::Actor::Cor
 
   describe '#time' do
     it { expect(actor.time).to eq 30 }
+
+    it 'reads its interval from the homeostasis root and rejects nonpositive timers' do
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { correct_seconds: 12 } } } }) do
+        expect(actor.time).to eq(12)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { correct_seconds: 0 } } } }) do
+        expect { actor.time }.to raise_error(ArgumentError, /correct_seconds/)
+      end
+      expect(actor.time).to eq(30)
+    end
   end
 
   describe '#run_now?' do

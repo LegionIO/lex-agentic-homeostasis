@@ -2,7 +2,9 @@
 
 ## [0.1.11] - 2026-12-18
 ### Added
-- Configure new cognitive variable setpoints, tolerances, correction rates and drift under `extensions.agentic.homeostasis.variables`.
+- Configure variable capacity, category, setpoints, tolerances, correction bounds, drift, scoring thresholds and report lengths under `extensions.agentic.homeostasis.variables`. A zero correction rate or maximum pauses correction.
+- Configure setpoint and load trend windows and thresholds under `extensions.agentic.homeostasis.trends`. Set the regulation and correction intervals under `extensions.agentic.homeostasis.timers`.
+- Accept a named `observed_value:` in `Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint#update` while retaining the original single observation argument.
 - Configure GAIA regulation targets, gains, thresholds, adaptation, load and history limits under `extensions.agentic.homeostasis.regulation`. All numeric defaults for these settings live in `Legion::Extensions::Agentic::Homeostasis.default_settings`. Changes apply on the next measured tick without resetting unaffected learned targets.
 - Put `idle_budget` and `valid_idle_budget?` on the stateless `Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget` helper. Require `legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget`.
 - Configure rolling capacity, window, lease, failure streak and per-outcome backoff through `extensions.agentic.homeostasis.idle_budget`. Invalid settings deny new reservations.

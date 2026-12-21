@@ -93,6 +93,21 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Allostat
   end
 
   describe '#trend' do
+    it 'uses the configured recovery and trend windows, threshold and sample count' do
+      regulator.regulate(emotional_arousal: 1.0, curiosity_intensity: 1.0)
+      3.times { allostatic.update(regulator) }
+      regulator.regulate(default_points.transform_values { |point| point[:target] })
+      allostatic.update(regulator)
+      trends = { recovery_window: 2, load_window: 2, minimum_samples: 2, load_threshold: 0.0 }
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { trends: trends } } }) do
+        expect(allostatic.recovering?).to be(true)
+        expect(allostatic.trend).to eq(:recovering)
+        expect(allostatic.trend(window: 4)).to eq(:accumulating)
+      end
+      expect(allostatic.recovering?).to be(false)
+      expect(allostatic.trend).to eq(:accumulating)
+    end
+
     it 'returns :insufficient_data with few observations' do
       expect(allostatic.trend).to eq(:insufficient_data)
     end

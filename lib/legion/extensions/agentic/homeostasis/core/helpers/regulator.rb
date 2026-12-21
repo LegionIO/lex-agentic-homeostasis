@@ -43,7 +43,7 @@ module Legion
                   sp = @setpoints[subsystem]
                   next unless sp
 
-                  error = sp.update(value, history_limit: regulation[:history_limit], max_deviation: regulation[:max_deviation])
+                  error = sp.update(observed_value: value)
                   gain = regulation[:gains][subsystem]
                   signal = compute_signal(error: error, tolerance: sp.tolerance, gain: gain, regulation: regulation)
 

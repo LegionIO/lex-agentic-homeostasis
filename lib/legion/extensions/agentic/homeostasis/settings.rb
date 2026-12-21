@@ -18,7 +18,19 @@ module Legion
 
         def self.default_settings(**)
           {
-            variables:   { setpoint: 0.5, tolerance: 0.15, correction_rate: 0.08, drift_rate: 0.02 },
+            timers:      { regulate_seconds: 30, correct_seconds: 30 },
+            trends:      {
+              minimum_samples: 3, setpoint_window: 10, setpoint_threshold: 0.01,
+              load_window: 20, load_threshold: 0.05, recovery_window: 5
+            },
+            variables:   {
+              category: :general, max_variables: 100, setpoint: 0.5, tolerance: 0.15,
+              correction_rate: 0.08, min_correction: 0.01, max_correction: 0.3, drift_rate: 0.02,
+              report_limit: 5, summary_limit: 3,
+              min_balance_span: 0.5, balance_tolerance_multiplier: 3.0,
+              balance_thresholds: { optimal: 0.8, stable: 0.6, normal: 0.4, strained: 0.2 },
+              deviation_thresholds: { extreme: 0.75, major: 0.5, moderate: 0.25, minor: 0.1 }
+            },
             idle_budget: V1_IDLE_BUDGET.merge(backoff_seconds: V1_IDLE_BUDGET[:backoff_seconds].dup),
             regulation:  {
               setpoints: {

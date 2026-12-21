@@ -7,25 +7,8 @@ module Legion
         module Homeostasis
           module Helpers
             module Constants
-              MAX_VARIABLES = 100
-
-              MAX_CORRECTION = 0.3
-
-              BALANCE_LABELS = {
-                (0.8..)     => :optimal,
-                (0.6...0.8) => :stable,
-                (0.4...0.6) => :normal,
-                (0.2...0.4) => :strained,
-                (..0.2)     => :critical
-              }.freeze
-
-              DEVIATION_LABELS = {
-                (0.0...0.1)  => :negligible,
-                (0.1...0.25) => :minor,
-                (0.25...0.5) => :moderate,
-                (0.5...0.75) => :major,
-                (0.75..1.0)  => :extreme
-              }.freeze
+              BALANCE_LABELS = %i[optimal stable normal strained critical].freeze
+              DEVIATION_LABELS = %i[extreme major moderate minor negligible].freeze
 
               VARIABLE_CATEGORIES = %i[
                 general arousal attention cognitive_load emotional_valence
