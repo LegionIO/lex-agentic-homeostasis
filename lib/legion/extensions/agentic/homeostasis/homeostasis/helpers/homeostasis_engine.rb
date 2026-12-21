@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/cognitive_variable'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +11,17 @@ module Legion
         module Homeostasis
           module Helpers
             class HomeostasisEngine
-              include Constants
-
-              def initialize
+              def initialize(**)
                 @variables = {}
               end
 
-              def create_variable(name:, category: :general, setpoint: DEFAULT_SETPOINT,
-                                  tolerance: DEFAULT_TOLERANCE, correction_rate: CORRECTION_RATE,
-                                  initial_value: nil)
-                return nil unless VARIABLE_CATEGORIES.include?(category.to_sym)
+              def create_variable(name:, category: :general, setpoint: nil,
+                                  tolerance: nil, correction_rate: nil,
+                                  initial_value: nil, **)
+                return nil unless Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::VARIABLE_CATEGORIES.include?(category.to_sym)
 
                 prune_if_needed
-                variable = CognitiveVariable.new(
+                variable = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::CognitiveVariable.new(
                   name:            name,
                   category:        category,
                   setpoint:        setpoint,
@@ -51,7 +53,8 @@ module Legion
                 out_of_range.size
               end
 
-              def drift_all(rate: DRIFT_RATE)
+              def drift_all(rate: nil, **)
+                rate = Legion::Extensions::Agentic::Homeostasis.settings[:variables][:drift_rate] if rate.nil?
                 @variables.each_value { |v| v.drift!(rate: rate) }
                 @variables.size
               end
@@ -84,7 +87,7 @@ module Legion
               end
 
               def overall_balance_label
-                match = BALANCE_LABELS.find { |range, _| range.cover?(overall_balance) }
+                match = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::BALANCE_LABELS.find { |range, _| range.cover?(overall_balance) }
                 match ? match.last : :critical
               end
 
@@ -133,7 +136,7 @@ module Legion
               end
 
               def prune_if_needed
-                return if @variables.size < MAX_VARIABLES
+                return if @variables.size < Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::MAX_VARIABLES
 
                 worst = @variables.values.min_by(&:balance_score)
                 @variables.delete(worst.id) if worst

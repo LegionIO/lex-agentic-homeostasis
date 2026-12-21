@@ -11,11 +11,9 @@ module Legion
         module Homeostasis
           module Runners
             module CognitiveHomeostasis
-              # Standalone clients can load this runner without the LegionIO host.
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              extend self
 
-              ENGINE_INIT_LOCK = Mutex.new
+              ENGINE_INIT_LOCK = Mutex.new.freeze
               private_constant :ENGINE_INIT_LOCK
 
               def create_cognitive_variable(name:, category: :general, setpoint: nil,
@@ -24,11 +22,13 @@ module Legion
                 var = engine.create_variable(
                   name:            name,
                   category:        category,
-                  setpoint:        setpoint || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DEFAULT_SETPOINT,
-                  tolerance:       tolerance || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DEFAULT_TOLERANCE,
-                  correction_rate: correction_rate || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::CORRECTION_RATE,
+                  setpoint:        setpoint,
+                  tolerance:       tolerance,
+                  correction_rate: correction_rate,
                   initial_value:   initial_value
                 )
+                return { success: false, error: 'unknown variable category' } unless var
+
                 { success: true }.merge(var.to_h)
               end
 
@@ -52,8 +52,7 @@ module Legion
               end
 
               def drift_all_variables(rate: nil, **)
-                r = rate || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DRIFT_RATE
-                count = engine.drift_all(rate: r)
+                count = engine.drift_all(rate: rate)
                 { success: true, drifted: count }
               end
 
@@ -80,7 +79,7 @@ module Legion
               end
 
               def homeostasis_report(**)
-                engine.homeostasis_report
+                engine.homeostasis_report.merge(success: true)
               end
 
               def update_cognitive_homeostasis(**)
@@ -89,7 +88,7 @@ module Legion
               end
 
               def cognitive_homeostasis_stats(**)
-                engine.to_h
+                engine.to_h.merge(success: true)
               end
 
               private

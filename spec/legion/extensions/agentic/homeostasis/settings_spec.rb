@@ -1,9 +1,61 @@
 # frozen_string_literal: true
 
+require 'open3'
+require 'rbconfig'
 require 'legion/extensions/agentic/homeostasis/settings'
 
 RSpec.describe Legion::Extensions::Agentic::Homeostasis, '.default_settings' do
   let(:regulation) { described_class.default_settings[:regulation] }
+
+  it 'registers defaults before discovery and preserves partial file overrides and siblings through reload' do
+    output, status = Open3.capture2e({ 'LEGION_DNS_BOOTSTRAP' => 'false' }, RbConfig.ruby, '-Ilib', '-e', <<~RUBY)
+      require 'tempfile'
+      require 'legion/settings'
+
+      Tempfile.create(['homeostasis', '.json']) do |file|
+        overrides = { idle_budget: { capacity: 2 }, regulation: { gains: { cognitive_load: 0 } } }
+        agentic = { homeostasis: overrides, sibling: { enabled: false } }
+        File.write(file.path, Legion::JSON.dump({ extensions: { agentic: agentic } }))
+        Legion::Settings.load(config_file: file.path)
+        require 'legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget'
+        require 'legion/extensions/agentic/homeostasis/core/runners/homeostasis'
+
+        budget = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget
+        runner = Object.new.extend(Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis)
+        tick = { elapsed: 9, budget: 10 }
+        abort unless budget.idle_budget(scope: 'a' * 64, event: :check, now: 2)[:remaining] == 2
+        abort unless runner.regulate(tick_results: tick)[:signals][:cognitive_load][:direction].zero?
+        abort unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == false
+
+        agentic[:homeostasis] = { regulation: { gains: { cognitive_load: 0.25 } } }
+        File.write(file.path, Legion::JSON.dump({ extensions: { agentic: agentic } }))
+        Legion::Settings.reload!
+        abort unless budget.idle_budget(scope: 'a' * 64, event: :check, now: 2)[:remaining] == 6
+        abort unless runner.regulate(tick_results: tick)[:signals][:cognitive_load][:direction].round(3) == -0.075
+        abort unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == false
+      end
+    RUBY
+    expect(status).to be_success, output
+  end
+
+  it 'keeps concurrent budgets and regulation gains scoped to each caller' do
+    clients = [1, 2].map do |capacity|
+      Thread.new do
+        overrides = { idle_budget: { capacity: capacity }, regulation: { gains: { cognitive_load: capacity * 0.1 } } }
+        Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: overrides } }) do
+          result = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget.idle_budget(
+            scope: 'c' * 64, event: :check, now: 100
+          )
+          runner = Legion::Extensions::Agentic::Homeostasis::Core::Client.new
+          tick = runner.regulate(tick_results: { elapsed: 9, budget: 10 })
+          [result[:remaining], tick[:signals][:cognitive_load][:direction].round(2)]
+        end
+      end
+    end
+    expect(clients.map(&:value)).to eq([[1, -0.03], [2, -0.06]])
+    expect(described_class.settings[:idle_budget][:capacity]).to eq(6)
+    expect(described_class.settings[:regulation][:gains][:cognitive_load]).to eq(0.4)
+  end
 
   it 'provides the original target, tolerance and gain for each regulated subsystem' do
     names = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SUBSYSTEM_NAMES

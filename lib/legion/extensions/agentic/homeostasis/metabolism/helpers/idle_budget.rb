@@ -13,7 +13,7 @@ module Legion
               MAX_TIMESTAMP = 9_223_372_036_854_775_807
               TOKEN = /\A[0-9a-f]{64}\z/
               V1_FIELDS = %i[version scope at debits leased failures delay].freeze
-              V2_FIELDS = (V1_FIELDS + [:policy]).freeze
+              V2_FIELDS = %i[version scope at debits leased failures delay policy].freeze
               LIMITS = %i[capacity window_seconds lease_seconds max_failures max_backoff_seconds].freeze
               OUTCOMES = %i[busy timeout provider_missing invalid_response error].freeze
 
@@ -24,7 +24,12 @@ module Legion
 
                   # An outstanding lease settles on the terms under which it was issued.
                   finishing = event.to_s == 'finish'
-                  policy = finishing && saved ? saved[:policy] : deployment_policy
+                  policy = if finishing && saved
+                             saved[:policy]
+                           else
+                             settings = Legion::Extensions::Agentic::Homeostasis.settings
+                             validated_policy(value: settings[:idle_budget]) if settings.is_a?(Hash)
+                           end
                   return result(reason: :invalid_settings, state: state) unless policy
                   return result(reason: :invalid_time, state: state) unless clock?(seconds: now, policy: policy)
                   return result(reason: :clock_reversed, state: state, retry_at: saved[:at]) if saved && now < saved[:at]
@@ -33,13 +38,8 @@ module Legion
                   remaining = [policy[:capacity] - active.size, 0].max
                   context = { state: state, saved: saved, now: now, policy: policy, active: active, remaining: remaining }
                   return finish(attempt_id: attempt_id, outcome: outcome, **context) if finishing
-                  return result(reason: :invalid_event, state: state, remaining: remaining) unless %w[check reserve].include?(event.to_s)
 
-                  reason, retry_at = gate(saved: saved, now: now, active: active, policy: policy)
-                  return result(reason: reason, state: state, retry_at: retry_at, remaining: remaining) if reason
-                  return result(allowed: true, reason: :ready, state: state, remaining: remaining) if event.to_s == 'check'
-
-                  reserve(scope: scope, attempt_id: attempt_id, **context)
+                  availability(event: event, **context) || reserve(scope: scope, attempt_id: attempt_id, **context)
                 end
 
                 def valid_idle_budget?(scope:, state:, **)
@@ -47,17 +47,6 @@ module Legion
                 end
 
                 private
-
-                def deployment_policy
-                  # GAIA can load this helper before host discovery merges extension defaults.
-                  configured = Legion::Extensions::Agentic::Homeostasis.settings
-                  return unless configured.is_a?(Hash)
-
-                  config = Legion::Settings::DeepMerge.merge_defaults(
-                    defaults: Legion::Extensions::Agentic::Homeostasis.default_settings, settings: configured
-                  )
-                  validated_policy(value: config[:idle_budget])
-                end
 
                 def validated_policy(value:)
                   policy = normalize(value: value, keys: LIMITS + [:backoff_seconds])
@@ -136,6 +125,15 @@ module Legion
                   saved[:debits].filter_map do |at, id|
                     [at, id.dup.freeze] if at > now - policy[:window_seconds]
                   end
+                end
+
+                def availability(event:, state:, saved:, now:, active:, policy:, remaining:)
+                  return result(reason: :invalid_event, state: state, remaining: remaining) unless %w[check reserve].include?(event.to_s)
+
+                  reason, retry_at = gate(saved: saved, now: now, active: active, policy: policy)
+                  return result(reason: reason, state: state, retry_at: retry_at, remaining: remaining) if reason
+
+                  result(allowed: true, reason: :ready, state: state, remaining: remaining) if event.to_s == 'check'
                 end
 
                 def reserve(scope:, attempt_id:, state:, saved:, now:, active:, policy:, remaining:)

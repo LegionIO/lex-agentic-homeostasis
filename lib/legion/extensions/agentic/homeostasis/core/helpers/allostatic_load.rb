@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
-require 'legion/extensions/agentic/homeostasis/core/helpers/regulator'
+require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_validation'
 
 module Legion
   module Extensions
@@ -10,47 +10,31 @@ module Legion
         module Core
           module Helpers
             class AllostaticLoad
-              attr_reader :load, :history, :peak_load
+              attr_reader :load, :history, :peak_load, :classification
 
-              def initialize
-                @policy = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current[:allostatic]
+              def initialize(**)
+                @classification = :healthy
                 @load = 0.0
                 @peak_load = 0.0
                 @history = []
               end
 
               def update(regulator)
-                # Injected regulators only have to supply setpoints. The native
-                # regulator also shares the validated snapshot for this tick.
-                @policy = if regulator.is_a?(Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator)
-                            regulator.policy[:allostatic]
-                          else
-                            Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current[:allostatic]
-                          end
+                load = Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:allostatic]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate_load!(load: load)
                 in_tolerance, deviating = regulator.setpoints.values.partition(&:within_tolerance?)
 
-                accumulation = deviating.sum { |sp| sp.deviation_ratio * @policy[:accumulation] }
-                recovery = in_tolerance.size * @policy[:decay_rate]
+                accumulation = deviating.sum { |sp| sp.deviation_ratio * load[:accumulation] }
+                recovery = in_tolerance.size * load[:decay_rate]
 
                 @load = (@load + accumulation - recovery).clamp(0.0, 1.0)
                 @peak_load = [@peak_load, @load].max
+                @classification = classify(levels: load)
 
                 @history << { load: @load, deviating: deviating.size, at: Time.now.utc }
-                @history = @history.last(@policy[:history_limit])
+                @history = @history.last(load[:history_limit])
 
                 @load
-              end
-
-              def classification
-                if @load <= @policy[:healthy]
-                  :healthy
-                elsif @load <= @policy[:elevated]
-                  :elevated
-                elsif @load <= @policy[:critical]
-                  :high
-                else
-                  :critical
-                end
               end
 
               def recovering?
@@ -79,6 +63,7 @@ module Legion
               end
 
               def reset
+                @classification = :healthy
                 @load = 0.0
                 @peak_load = 0.0
                 @history.clear
@@ -93,6 +78,20 @@ module Legion
                   trend:          trend,
                   history_size:   @history.size
                 }
+              end
+
+              private
+
+              def classify(levels:)
+                if @load <= levels[:healthy]
+                  :healthy
+                elsif @load <= levels[:elevated]
+                  :elevated
+                elsif @load <= levels[:critical]
+                  :high
+                else
+                  :critical
+                end
               end
             end
           end

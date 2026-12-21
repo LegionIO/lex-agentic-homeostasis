@@ -37,7 +37,7 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 
 | Actor | Interval | What It Does |
 |-------|----------|--------------|
-| `Core::Actor::Regulate` | Every 30s | Runs negative-feedback regulation across all seven setpoints |
+| `Core::Actor::Regulate` | Every 30s | Preserves the most recent modulation and load until a measured tick arrives |
 | `Homeostasis::Actor::Correct` | Every 30s | Corrects all out-of-tolerance cognitive variables |
 | `FatigueModel::Actor::Update` | Every 60s | Advances fatigue depletion curve |
 | `Metabolism::Actor::Cycle` | Every 120s | Runs all metabolic cycles |
@@ -60,26 +60,29 @@ The `regulate` operation on
 `Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis`
 uses `extensions.agentic.homeostasis.regulation`. For example, to respond more
 strongly to measured prediction errors while reducing the correction for high
-cognitive load, set the following overrides.
+cognitive load, add these overrides to a LegionIO JSON settings file.
 
-```yaml
-extensions:
-  agentic:
-    homeostasis:
-      regulation:
-        gains:
-          prediction_accuracy: 0.25
-          cognitive_load: 0.2
-        setpoints:
-          prediction_accuracy:
-            target: 0.7
-            tolerance: 0.1
+```json
+{
+  "extensions": {
+    "agentic": {
+      "homeostasis": {
+        "regulation": {
+          "gains": { "prediction_accuracy": 0.25, "cognitive_load": 0.2 },
+          "setpoints": { "prediction_accuracy": { "target": 0.7, "tolerance": 0.1 } }
+        }
+      }
+    }
+  }
+}
 ```
 
-The next measured tick reads a fresh policy. A new target replaces the learned
+The next measured tick reads the current settings. A new target replaces the learned
 target only for that subsystem. Gain and tolerance changes preserve learned
 targets. An idle tick keeps the previous modulation and load. The regulator
-uses measured accuracy and never substitutes prediction confidence.
+uses measured accuracy and never substitutes prediction confidence. Only
+subsystems with valid observations on this tick can adapt their learned targets.
+Regulation and reporting operations return a hash with `success: true` on completion.
 
 | Key | Default and meaning |
 | --- | --- |
@@ -96,6 +99,24 @@ Use finite fractions between zero and one for targets, tolerances, gains,
 rates and thresholds. Tolerances and deviation caps must be positive. History
 limits must be positive integers. Unknown keys, reversed thresholds and
 invalid bounds raise `ArgumentError` before changing the regulation state.
+
+## Cognitive variable correction
+
+Under `extensions.agentic.homeostasis.variables`, set `setpoint` (default 0.5),
+`tolerance` (0.15), `correction_rate` (0.08) and `drift_rate` (0.02).
+New variables use these defaults unless the caller supplies an explicit value.
+The correction timer acts on the hosted runner's variables every 30 seconds.
+Each standalone client has its own variables. The drift rate is read on each
+drift operation, and zero disables drift.
+
+```ruby
+require 'legion/extensions/agentic/homeostasis/homeostasis/client'
+
+client = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Client.new
+client.create_cognitive_variable(name: 'focus', initial_value: 0.9, setpoint: 0.5)
+result = client.update_cognitive_homeostasis
+# result[:corrected] is 1 with the default tolerance
+```
 
 ## Autonomous model work
 
@@ -115,6 +136,8 @@ attempt_id = 'a' * 64
 claim = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget.idle_budget(
   scope: scope, now: 100, event: :reserve, attempt_id: attempt_id
 )
+raise claim[:reason].to_s unless claim[:allowed]
+
 # This example has one caller. A host must persist the claim and reload it before settlement.
 result = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget.idle_budget(
   scope: scope, state: claim.fetch(:state), now: 101, event: :finish,
@@ -132,7 +155,8 @@ the later of budget availability and the cooldown, or `nil` if neither blocks.
 ### Idle budget settings
 
 Override individual values under `extensions.agentic.homeostasis.idle_budget`.
-The extension merges missing keys from its [defaults](lib/legion/extensions/agentic/homeostasis/settings.rb).
+The settings loader applies [defaults](lib/legion/extensions/agentic/homeostasis/settings.rb)
+when the extension loads and replays them on reload, including for standalone callers.
 
 | Key | Default | Effect |
 | --- | ---: | --- |

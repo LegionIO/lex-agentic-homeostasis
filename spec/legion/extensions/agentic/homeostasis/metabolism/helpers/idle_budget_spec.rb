@@ -129,15 +129,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::Id
     let(:homeostasis) { {} }
 
     around do |example|
-      previous = Legion::Settings[:extensions][:agentic]
-      Legion::Settings[:extensions][:agentic] = { homeostasis: homeostasis }
-      example.run
-    ensure
-      if previous.nil?
-        Legion::Settings[:extensions].delete(:agentic)
-      else
-        Legion::Settings[:extensions][:agentic] = previous
-      end
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: homeostasis } }) { example.run }
     end
 
     it 'applies partial settings without modifying the operator configuration or changing default snapshots' do

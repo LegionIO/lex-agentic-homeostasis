@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
-require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
+require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_validation'
 require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
 
 module Legion
@@ -11,20 +12,29 @@ module Legion
         module Core
           module Helpers
             class Regulator
-              attr_reader :setpoints, :signals, :regulation_count, :policy
+              attr_reader :setpoints, :signals, :regulation_count, :health_label
 
-              def initialize
-                @policy = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
-                @setpoints = build_setpoints
+              def initialize(**)
+                settings = Legion::Extensions::Agentic::Homeostasis.settings
+                raise ArgumentError, 'agentic.homeostasis must be a hash' unless settings.is_a?(Hash)
+
+                regulation = settings[:regulation]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
+                @setpoints = build_setpoints(setpoints: regulation[:setpoints])
+                @health_label = :stable
                 @signals = {}
                 @regulation_count = 0
               end
 
               def regulate(observations)
-                current = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
-                unless current == @policy
-                  @setpoints.each_value { |point| point.apply_policy!(policy: current) }
-                  @policy = current
+                settings = Legion::Extensions::Agentic::Homeostasis.settings
+                raise ArgumentError, 'agentic.homeostasis must be a hash' unless settings.is_a?(Hash)
+
+                regulation = settings[:regulation]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
+                @setpoints.each do |name, point|
+                  config = regulation[:setpoints][name]
+                  point.retune!(target: config[:target], tolerance: config[:tolerance], max_deviation: regulation[:max_deviation])
                 end
                 @regulation_count += 1
                 new_signals = {}
@@ -33,12 +43,12 @@ module Legion
                   sp = @setpoints[subsystem]
                   next unless sp
 
-                  error = sp.update(value)
-                  gain = @policy[:gains].fetch(subsystem)
-                  signal = compute_signal(error, sp.tolerance, gain)
+                  error = sp.update(value, history_limit: regulation[:history_limit], max_deviation: regulation[:max_deviation])
+                  gain = regulation[:gains][subsystem]
+                  signal = compute_signal(error: error, tolerance: sp.tolerance, gain: gain, regulation: regulation)
 
                   new_signals[subsystem] = {
-                    type:             classify_signal(signal),
+                    type:             classify_signal(signal: signal, threshold: regulation[:signal_threshold]),
                     magnitude:        signal.abs,
                     direction:        signal,
                     error:            error,
@@ -46,8 +56,8 @@ module Legion
                   }
                 end
 
+                @health_label = classify_health(levels: regulation[:health])
                 @signals = new_signals
-                new_signals
               end
 
               def regulation_health
@@ -55,17 +65,6 @@ module Legion
 
                 in_tolerance = @setpoints.values.count(&:within_tolerance?)
                 in_tolerance.to_f / @setpoints.size
-              end
-
-              def health_label
-                health = regulation_health
-                levels = @policy[:health]
-                return :stable if health >= levels[:stable]
-                return :compensating if health >= levels[:compensating]
-                return :strained if health >= levels[:strained]
-                return :dysregulated if health >= levels[:dysregulated]
-
-                :critical
               end
 
               def worst_deviation
@@ -83,9 +82,11 @@ module Legion
                 sp.to_h.merge(signal: signal)
               end
 
-              def adapt_setpoints
-                @setpoints.each_value do |sp|
-                  sp.adapt_target if sp.within_tolerance?
+              def adapt_setpoints(**)
+                alpha = Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:adaptation_alpha]
+                @signals.each_key do |name|
+                  sp = @setpoints[name]
+                  sp.adapt_target(alpha: alpha) if sp.within_tolerance?
                 end
               end
 
@@ -101,29 +102,38 @@ module Legion
 
               private
 
-              def build_setpoints
+              def classify_health(levels:)
+                health = regulation_health
+                return :stable if health >= levels[:stable]
+                return :compensating if health >= levels[:compensating]
+                return :strained if health >= levels[:strained]
+                return :dysregulated if health >= levels[:dysregulated]
+
+                :critical
+              end
+
+              def build_setpoints(setpoints:)
                 # Preserve the subsystem tie order even when only one key is overridden.
                 Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SUBSYSTEM_NAMES.to_h do |name|
-                  config = @policy[:setpoints].fetch(name)
+                  config = setpoints[name]
                   point = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint.new(
                     name: name, target: config[:target], tolerance: config[:tolerance]
                   )
-                  point.apply_policy!(policy: @policy)
                   [name, point]
                 end
               end
 
-              def compute_signal(error, tolerance, gain)
-                return 0.0 if error.abs <= tolerance * @policy[:deadband_ratio]
+              def compute_signal(error:, tolerance:, gain:, regulation:)
+                return 0.0 if error.abs <= tolerance * regulation[:deadband_ratio]
 
                 correction = -error * gain
-                correction.clamp(@policy[:max_dampen], @policy[:max_amplify])
+                correction.clamp(regulation[:max_dampen], regulation[:max_amplify])
               end
 
-              def classify_signal(signal)
-                if signal < -@policy[:signal_threshold]
+              def classify_signal(signal:, threshold:)
+                if signal < -threshold
                   :dampen
-                elsif signal > @policy[:signal_threshold]
+                elsif signal > threshold
                   :amplify
                 else
                   :hold

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_policy'
+require 'legion/extensions/agentic/homeostasis/settings'
 
 module Legion
   module Extensions
@@ -9,36 +9,37 @@ module Legion
         module Core
           module Helpers
             class Setpoint
-              attr_reader :name, :target, :tolerance, :current_value, :error, :history
+              attr_reader :name, :target, :tolerance, :current_value, :error, :history, :deviation_ratio
 
-              def initialize(name:, target:, tolerance:)
+              def initialize(name:, target:, tolerance:, **)
                 @name = name
                 @configured_target = @target = target.to_f
                 @tolerance = tolerance.to_f
                 @current_value = @target
                 @error = 0.0
+                @deviation_ratio = 0.0
                 @history = []
               end
 
               # A gain or tolerance edit must not erase the learned target.
               # An explicit target change replaces only this subsystem's baseline.
-              def apply_policy!(policy:, **)
-                point = policy[:setpoints].fetch(@name)
-                @policy = policy
-                @tolerance = point[:tolerance].to_f
-                return if @configured_target == point[:target]
-
-                @configured_target = @target = point[:target].to_f
-                @current_value = @target if @history.empty?
-                @error = @current_value - @target
+              def retune!(target:, tolerance:, max_deviation:, **)
+                @tolerance = tolerance.to_f
+                if @configured_target != target
+                  @configured_target = @target = target.to_f
+                  @current_value = @target if @history.empty?
+                  @error = @current_value - @target
+                end
+                @deviation_ratio = deviation(maximum: max_deviation)
               end
 
-              def update(observed_value)
-                limit = policy[:history_limit]
+              def update(observed_value, history_limit: Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:history_limit],
+                         max_deviation: Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:max_deviation], **)
                 @current_value = observed_value.to_f
                 @error = @current_value - @target
+                @deviation_ratio = deviation(maximum: max_deviation)
                 @history << { value: @current_value, error: @error, at: Time.now.utc }
-                @history = @history.last(limit)
+                @history = @history.last(history_limit)
                 @error
               end
 
@@ -46,13 +47,7 @@ module Legion
                 @error.abs <= @tolerance
               end
 
-              def deviation_ratio
-                return 0.0 if @tolerance.zero?
-
-                (@error.abs / @tolerance).clamp(0.0, policy[:max_deviation])
-              end
-
-              def adapt_target(alpha: policy[:adaptation_alpha])
+              def adapt_target(alpha: Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:adaptation_alpha], **)
                 @target += (alpha * @error)
                 @target = @target.clamp(0.0, 1.0)
               end
@@ -89,9 +84,10 @@ module Legion
 
               private
 
-              # Directly constructed setpoints have no owning regulator.
-              def policy
-                @policy || Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationPolicy.current
+              def deviation(maximum:)
+                return 0.0 if @tolerance.zero?
+
+                (@error.abs / @tolerance).clamp(0.0, maximum)
               end
 
               def linear_slope(values)

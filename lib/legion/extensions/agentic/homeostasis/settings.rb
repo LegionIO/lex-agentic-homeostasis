@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'legion/settings'
-require 'legion/settings/deep_merge'
 
 module Legion
   module Extensions
@@ -19,6 +18,7 @@ module Legion
 
         def self.default_settings(**)
           {
+            variables:   { setpoint: 0.5, tolerance: 0.15, correction_rate: 0.08, drift_rate: 0.02 },
             idle_budget: V1_IDLE_BUDGET.merge(backoff_seconds: V1_IDLE_BUDGET[:backoff_seconds].dup),
             regulation:  {
               setpoints: {
@@ -53,3 +53,8 @@ module Legion
     end
   end
 end
+
+# GAIA can require the budget or regulator before host discovery.
+Legion::Settings.get.load_module_settings(
+  extensions: { agentic: { homeostasis: Legion::Extensions::Agentic::Homeostasis.default_settings } }
+)

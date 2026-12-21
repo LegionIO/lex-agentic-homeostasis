@@ -2,6 +2,9 @@
 
 require 'securerandom'
 
+require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/constants'
+
 module Legion
   module Extensions
     module Agentic
@@ -9,21 +12,24 @@ module Legion
         module Homeostasis
           module Helpers
             class CognitiveVariable
-              include Constants
-
               attr_reader :id, :name, :category, :setpoint, :tolerance, :current_value,
                           :correction_count, :created_at
               attr_accessor :correction_rate
 
-              def initialize(name:, category: :general, setpoint: DEFAULT_SETPOINT,
-                             tolerance: DEFAULT_TOLERANCE, correction_rate: CORRECTION_RATE,
-                             initial_value: nil)
+              def initialize(name:, category: :general, setpoint: nil,
+                             tolerance: nil, correction_rate: nil,
+                             initial_value: nil, **)
+                defaults = Legion::Extensions::Agentic::Homeostasis.settings[:variables]
+                setpoint = defaults[:setpoint] if setpoint.nil?
+                tolerance = defaults[:tolerance] if tolerance.nil?
+                correction_rate = defaults[:correction_rate] if correction_rate.nil?
+
                 @id               = SecureRandom.uuid
                 @name             = name
                 @category         = category.to_sym
                 @setpoint         = setpoint.to_f.clamp(0.0, 1.0)
                 @tolerance        = tolerance.to_f.clamp(0.0, 0.5)
-                @correction_rate  = correction_rate.to_f.clamp(0.01, MAX_CORRECTION)
+                @correction_rate  = correction_rate.to_f.clamp(0.01, Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::MAX_CORRECTION)
                 @current_value    = (initial_value || @setpoint).to_f.clamp(0.0, 1.0)
                 @correction_count = 0
                 @created_at       = Time.now.utc
@@ -34,7 +40,7 @@ module Legion
               end
 
               def deviation_label
-                match = DEVIATION_LABELS.find { |range, _| range.cover?(deviation) }
+                match = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DEVIATION_LABELS.find { |range, _| range.cover?(deviation) }
                 match ? match.last : :extreme
               end
 
@@ -47,7 +53,7 @@ module Legion
               end
 
               def balance_label
-                match = BALANCE_LABELS.find { |range, _| range.cover?(balance_score) }
+                match = Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::BALANCE_LABELS.find { |range, _| range.cover?(balance_score) }
                 match ? match.last : :critical
               end
 
@@ -66,7 +72,7 @@ module Legion
                 self
               end
 
-              def drift!(rate: DRIFT_RATE)
+              def drift!(rate: Legion::Extensions::Agentic::Homeostasis.settings[:variables][:drift_rate], **)
                 direction = rand > 0.5 ? 1 : -1
                 @current_value = (@current_value + (direction * rate)).clamp(0.0, 1.0).round(10)
                 self

@@ -19,6 +19,12 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
     }
   end
 
+  it 'reports successful completion for the regulation and status operations' do
+    results = [client.regulate(tick_results: tick_results), client.modulation_for(subsystem: :cognitive_load),
+               client.allostatic_status, client.regulation_overview, client.homeostasis_stats]
+    expect(results).to all(include(success: true))
+  end
+
   describe '#regulate' do
     it 'loads the regulator and load model when required without an extension client' do
       output, status = Open3.capture2e(RbConfig.ruby, '-Ilib', '-e', <<~RUBY)
@@ -118,6 +124,33 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
       expect(client.homeostasis_stats[:regulation_count]).to be_zero
     end
 
+    it 'ignores failed phases and invalid values without discarding measured zeroes' do
+      result = client.regulate(tick_results: {
+                                 emotional_evaluation:       { status: :failed, arousal: 0.9 },
+                                 working_memory_integration: { intensity: Float::NAN },
+                                 memory_consolidation:       { total: 3, pruned: 'unknown' },
+                                 post_tick_reflection:       { meaningful: false, cognitive_health: 0.9 },
+                                 sensory_processing:         { spotlight: [], background: 1 },
+                                 prediction_engine:          { accuracy: 0.0 }
+                               })
+      expect(result[:signals].keys).to eq([:prediction_accuracy])
+      expect(result[:signals][:prediction_accuracy][:type]).to eq(:amplify)
+    end
+
+    it 'uses measured attention counts and ignores an empty total' do
+      tick = { sensory_processing: { spotlight: 1, peripheral: 1, background: 3, dropped: 5 } }
+      expect(client.regulate(tick_results: tick)[:signals][:attention_breadth][:type]).to eq(:amplify)
+      expect(client.regulate(tick_results: { sensory_processing: { spotlight: 0, dropped: 0 } })[:signals]).to be_empty
+    end
+
+    it 'does not adapt an unmeasured subsystem using a past error' do
+      client.regulate(tick_results: { emotional_evaluation: { arousal: 0.5 } })
+      point = client.regulator.setpoints[:emotional_arousal]
+      expect(point.target).to be_within(1e-9).of(0.405)
+      client.regulate(tick_results: { elapsed: 6, budget: 10 })
+      expect(point.target).to be_within(1e-9).of(0.405)
+    end
+
     it 'accumulates allostatic load over repeated regulation' do
       3.times { client.regulate(tick_results: tick_results) }
       result = client.regulate(tick_results: tick_results)
@@ -133,15 +166,13 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
     it 'reads the nested extension policy for each measured tick and never mutates the supplied overrides' do
       configured = { regulation: { gains: { prediction_accuracy: 0.25 } } }
       extensions = { agentic: { homeostasis: configured }, homeostasis: { regulation: { gains: { prediction_accuracy: 0.99 } } } }
-      allow(Legion::Settings).to receive(:[]).and_call_original
-      allow(Legion::Settings).to receive(:[]).with(:extensions).and_return(extensions)
       runner = Object.new.extend(Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis)
       tick = { elapsed: 9, budget: 10, prediction_engine: { accuracy: 0.1, confidence: 0.99 } }
-      first = runner.regulate(tick_results: tick)
+      first = Legion::Settings.with_overlay(extensions: extensions) { runner.regulate(tick_results: tick) }
       expect(first.dig(:signals, :prediction_accuracy, :direction)).to be_within(1e-9).of(0.125)
       expect(first.dig(:signals, :cognitive_load, :direction)).to be_within(1e-9).of(-0.12)
       configured[:regulation][:gains][:prediction_accuracy] = 0.8
-      second = runner.regulate(tick_results: tick)
+      second = Legion::Settings.with_overlay(extensions: extensions) { runner.regulate(tick_results: tick) }
       expect(second.dig(:signals, :prediction_accuracy, :direction)).to be_within(1e-9).of(0.4)
       expect(configured).to eq(regulation: { gains: { prediction_accuracy: 0.8 } })
       expect(runner.regulate(tick_results: { prediction_engine: { confidence: 0.01 } })[:signals]).to be_empty

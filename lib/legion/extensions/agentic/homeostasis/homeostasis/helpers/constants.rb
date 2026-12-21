@@ -9,10 +9,6 @@ module Legion
             module Constants
               MAX_VARIABLES = 100
 
-              DEFAULT_SETPOINT = 0.5
-              DEFAULT_TOLERANCE = 0.15
-              CORRECTION_RATE = 0.08
-              DRIFT_RATE = 0.02
               MAX_CORRECTION = 0.3
 
               BALANCE_LABELS = {
