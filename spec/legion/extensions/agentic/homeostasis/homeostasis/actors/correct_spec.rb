@@ -16,6 +16,17 @@ require_relative '../../../../../../../lib/legion/extensions/agentic/homeostasis
 RSpec.describe Legion::Extensions::Agentic::Homeostasis::Homeostasis::Actor::Correct do
   subject(:actor) { described_class.new }
 
+  it 'corrects variables on the owning runner without a client constructor' do
+    runner = Module.new.extend(actor.runner_class)
+    runner.create_cognitive_variable(name: 'focus', initial_value: 0.9, setpoint: 0.5, tolerance: 0.05)
+
+    result = runner.public_send(actor.runner_function)
+    expect(result).to include(success: true, corrected: 1)
+    expect(result[:stats]).to include(total_variables: 1)
+    expect(Module.new.extend(actor.runner_class).cognitive_homeostasis_stats).to include(total_variables: 0)
+    expect(runner).not_to respond_to(:engine)
+  end
+
   describe '#runner_class' do
     it do
       expect(actor.runner_class).to eq Legion::Extensions::Agentic::Homeostasis::Homeostasis::Runners::CognitiveHomeostasis

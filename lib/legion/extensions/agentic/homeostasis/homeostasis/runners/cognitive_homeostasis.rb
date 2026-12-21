@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/cognitive_variable'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/homeostasis_engine'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,7 +11,12 @@ module Legion
         module Homeostasis
           module Runners
             module CognitiveHomeostasis
-              include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
+              # Standalone clients can load this runner without the LegionIO host.
+              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
+                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+
+              ENGINE_INIT_LOCK = Mutex.new
+              private_constant :ENGINE_INIT_LOCK
 
               def create_cognitive_variable(name:, category: :general, setpoint: nil,
                                             tolerance: nil, correction_rate: nil,
@@ -15,9 +24,9 @@ module Legion
                 var = engine.create_variable(
                   name:            name,
                   category:        category,
-                  setpoint:        setpoint || Helpers::Constants::DEFAULT_SETPOINT,
-                  tolerance:       tolerance || Helpers::Constants::DEFAULT_TOLERANCE,
-                  correction_rate: correction_rate || Helpers::Constants::CORRECTION_RATE,
+                  setpoint:        setpoint || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DEFAULT_SETPOINT,
+                  tolerance:       tolerance || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DEFAULT_TOLERANCE,
+                  correction_rate: correction_rate || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::CORRECTION_RATE,
                   initial_value:   initial_value
                 )
                 { success: true }.merge(var.to_h)
@@ -43,7 +52,7 @@ module Legion
               end
 
               def drift_all_variables(rate: nil, **)
-                r = rate || Helpers::Constants::DRIFT_RATE
+                r = rate || Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::Constants::DRIFT_RATE
                 count = engine.drift_all(rate: r)
                 { success: true, drifted: count }
               end
@@ -81,6 +90,14 @@ module Legion
 
               def cognitive_homeostasis_stats(**)
                 engine.to_h
+              end
+
+              private
+
+              def engine(**)
+                @engine || ENGINE_INIT_LOCK.synchronize do
+                  @engine ||= Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::HomeostasisEngine.new
+                end
               end
             end
           end

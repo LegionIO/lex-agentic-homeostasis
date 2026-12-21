@@ -11,6 +11,7 @@
 - Require `legion-settings` 1.4.5 or later for nested extension settings and native default merging.
 
 ### Fixed
+- Let the correction timer use the same engine as the variable runner without requiring a client constructor. Standalone clients retain their own engines.
 - Homeostasis now uses observed prediction accuracy, ignores empty or failed measurements and never treats confidence as measured accuracy.
 - Load the regulator and its supporting models when the runner is required independently.
 - Retain the 0.1.10 fixes for idle maintenance and integer timing measurements in local builds.
