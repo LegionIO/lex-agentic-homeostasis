@@ -2,6 +2,7 @@
 
 require 'securerandom'
 require 'legion/extensions/agentic/homeostasis/metabolism/version'
+require 'legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget'
 require 'legion/extensions/agentic/homeostasis/metabolism/helpers/constants'
 require 'legion/extensions/agentic/homeostasis/metabolism/helpers/energy_reserve'
 require 'legion/extensions/agentic/homeostasis/metabolism/helpers/metabolic_cycle'

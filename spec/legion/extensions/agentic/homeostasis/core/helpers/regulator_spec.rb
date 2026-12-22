@@ -3,6 +3,8 @@
 RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator do
   subject(:regulator) { described_class.new }
 
+  let(:default_points) { Legion::Extensions::Agentic::Homeostasis.default_settings[:regulation][:setpoints] }
+
   describe '#initialize' do
     it 'creates setpoints for all configured subsystems' do
       expect(regulator.setpoints.size).to eq(7)
@@ -31,7 +33,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
     end
 
     it 'generates hold signal when value is at setpoint' do
-      target = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS[:emotional_arousal][:target]
+      target = default_points[:emotional_arousal][:target]
       signals = regulator.regulate(emotional_arousal: target)
       expect(signals[:emotional_arousal][:type]).to eq(:hold)
     end
@@ -49,7 +51,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
 
   describe '#regulation_health' do
     it 'returns 1.0 when all subsystems are at target' do
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] }
+      targets = default_points.transform_values { |c| c[:target] }
       regulator.regulate(targets)
       expect(regulator.regulation_health).to eq(1.0)
     end
@@ -61,8 +63,15 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
   end
 
   describe '#health_label' do
+    it 'uses the five default health bands as more subsystems deviate' do
+      { 0 => :stable, 2 => :compensating, 4 => :strained, 5 => :dysregulated, 6 => :critical }.each do |count, label|
+        regulator.regulate(default_points.keys.first(count).to_h { |name| [name, 0.0] })
+        expect(regulator.health_label).to eq(label)
+      end
+    end
+
     it 'returns :stable when all is well' do
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] }
+      targets = default_points.transform_values { |c| c[:target] }
       regulator.regulate(targets)
       expect(regulator.health_label).to eq(:stable)
     end
@@ -90,7 +99,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
 
   describe '#adapt_setpoints' do
     it 'adapts targets for in-tolerance setpoints' do
-      targets = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SETPOINTS.transform_values { |c| c[:target] + 0.1 }
+      targets = default_points.transform_values { |c| c[:target] + 0.1 }
       regulator.regulate(targets)
       original_target = regulator.setpoints[:emotional_arousal].target
       regulator.adapt_setpoints

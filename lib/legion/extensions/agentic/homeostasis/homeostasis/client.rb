@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/homeostasis/runners/cognitive_homeostasis'
+
 module Legion
   module Extensions
     module Agentic
       module Homeostasis
         module Homeostasis
           class Client
-            include Runners::CognitiveHomeostasis
+            include Legion::Extensions::Agentic::Homeostasis::Homeostasis::Runners::CognitiveHomeostasis
 
-            def engine
-              @engine ||= Helpers::HomeostasisEngine.new
-            end
+            public :engine
           end
         end
       end

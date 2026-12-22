@@ -1,5 +1,11 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulator'
+require 'legion/extensions/agentic/homeostasis/core/helpers/allostatic_load'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,8 +13,10 @@ module Legion
         module Core
           module Runners
             module Homeostasis
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              extend self
+
+              # GAIA can call this runner before the host injects Lex.
+              include Legion::Logging::Helper
 
               def regulate(tick_results: {}, **)
                 observations = extract_observations(tick_results)
@@ -26,6 +34,7 @@ module Legion
                           "allostatic=#{allostatic_load.load.round(2)}")
 
                 {
+                  success:              true,
                   signals:              signals,
                   regulation_health:    regulator.regulation_health,
                   health_label:         regulator.health_label,
@@ -44,6 +53,7 @@ module Legion
                 log.debug("[homeostasis] modulation query: #{sym} -> #{signal&.dig(:type) || :unknown}")
 
                 {
+                  success:         true,
                   subsystem:       sym,
                   signal:          signal || { type: :hold, magnitude: 0.0, direction: 0.0 },
                   setpoint:        sp_status&.slice(:target, :tolerance, :current_value, :error, :within_tolerance),
@@ -54,11 +64,12 @@ module Legion
               def allostatic_status(**)
                 log.debug("[homeostasis] allostatic load=#{allostatic_load.load.round(2)} (#{allostatic_load.classification})")
 
-                allostatic_load.to_h
+                allostatic_load.to_h.merge(success: true)
               end
 
               def regulation_overview(**)
                 {
+                  success:          true,
                   health:           regulator.regulation_health,
                   health_label:     regulator.health_label,
                   allostatic_load:  allostatic_load.to_h,
@@ -70,6 +81,7 @@ module Legion
 
               def homeostasis_stats(**)
                 {
+                  success:              true,
                   regulation_count:     regulator.regulation_count,
                   regulation_health:    regulator.regulation_health,
                   health_label:         regulator.health_label,
@@ -86,11 +98,11 @@ module Legion
               private
 
               def regulator
-                @regulator ||= Helpers::Regulator.new
+                @regulator ||= Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.new
               end
 
               def allostatic_load
-                @allostatic_load ||= Helpers::AllostaticLoad.new
+                @allostatic_load ||= Legion::Extensions::Agentic::Homeostasis::Core::Helpers::AllostaticLoad.new
               end
 
               def extract_observations(tick_results)
@@ -104,19 +116,26 @@ module Legion
                 obs[:trust_stability] = extract_trust(tick_results)
                 obs[:attention_breadth] = extract_attention(tick_results)
 
-                obs.compact
+                obs.select { |_subsystem, value| measurement?(value) && value <= 1 }
+              end
+
+              def measured_phase?(phase)
+                return false unless phase.is_a?(Hash) && [nil, :completed, 'completed'].include?(phase[:status])
+
+                phase.values_at(:skip, :skipped, :error).none? && !phase.values_at(:meaningful, :success).include?(false)
               end
 
               def extract_arousal(tick_results)
                 emotion = tick_results[:emotional_evaluation]
-                return nil unless emotion.is_a?(Hash)
+                return unless measured_phase?(emotion)
 
-                emotion[:arousal] || emotion.dig(:momentum, :arousal) || emotion[:magnitude]
+                momentum = emotion[:momentum]
+                emotion[:arousal] || (momentum[:arousal] if momentum.is_a?(Hash)) || emotion[:magnitude]
               end
 
               def extract_curiosity(tick_results)
                 curiosity = tick_results[:working_memory_integration]
-                return nil unless curiosity.is_a?(Hash)
+                return unless measured_phase?(curiosity)
 
                 curiosity[:curiosity_intensity] || curiosity[:intensity]
               end
@@ -124,45 +143,60 @@ module Legion
               def extract_load(tick_results)
                 elapsed = tick_results[:elapsed]
                 budget = tick_results[:budget]
-                return nil unless elapsed.is_a?(Numeric) && budget.is_a?(Numeric) && budget.positive?
+                return unless measurement?(elapsed) && measurement?(budget) && budget.positive?
 
                 (elapsed.to_f / budget).clamp(0.0, 1.0)
               end
 
+              def measurement?(value)
+                value.is_a?(Numeric) && value.real? && value.finite? && !value.negative?
+              end
+
               def extract_memory_health(tick_results)
                 memory = tick_results[:memory_consolidation]
-                return nil unless memory.is_a?(Hash) && memory[:total].is_a?(Numeric) && memory[:total].positive?
+                return unless measured_phase?(memory) && measurement?(memory[:total]) && memory[:total].positive?
 
-                retained = (memory[:total] - (memory[:pruned] || 0)).to_f / memory[:total]
-                retained.clamp(0.0, 1.0)
+                pruned = memory.fetch(:pruned, 0)
+                return unless measurement?(pruned) && pruned <= memory[:total]
+
+                (memory[:total] - pruned).to_f / memory[:total]
               end
 
               def extract_prediction(tick_results)
                 prediction = tick_results[:prediction_engine]
-                return nil unless prediction.is_a?(Hash)
+                return unless measured_prediction?(prediction)
 
-                prediction[:accuracy] || prediction[:confidence]
+                prediction[:accuracy].nil? ? prediction[:rolling_accuracy] : prediction[:accuracy]
+              end
+
+              def measured_prediction?(prediction)
+                return false unless measured_phase?(prediction)
+
+                return prediction[:total_outcomes].is_a?(Integer) && prediction[:total_outcomes].positive? if prediction.key?(:total_outcomes)
+
+                # An empty prediction store reports rolling accuracy 0.0 even
+                # though no outcomes have been observed.
+                prediction[:resolved] != [] || !prediction[:accuracy].nil?
               end
 
               def extract_trust(tick_results)
                 reflection = tick_results[:post_tick_reflection]
-                return nil unless reflection.is_a?(Hash)
+                return unless measured_phase?(reflection)
 
                 reflection[:cognitive_health]
               end
 
               def extract_attention(tick_results)
                 attention = tick_results[:sensory_processing]
-                return nil unless attention.is_a?(Hash)
+                return unless measured_phase?(attention)
 
-                spotlight   = attention[:spotlight].to_f
-                peripheral  = attention[:peripheral].to_f
-                background  = attention[:background].to_f
-                dropped     = attention[:dropped].to_f
-                total       = spotlight + peripheral + background + dropped
-                return nil unless total.positive?
+                counts = attention.values_at(:spotlight, :peripheral, :background, :dropped)
+                return unless counts.compact.all? { |count| measurement?(count) }
 
-                ((spotlight + peripheral) / total).clamp(0.0, 1.0)
+                total = counts.compact.sum
+                return unless total.positive?
+
+                counts.first(2).compact.sum.to_f / total
               end
             end
           end

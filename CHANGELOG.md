@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.11] - 2026-12-18
+### Added
+- Configure variable capacity, category, setpoints, tolerances, correction bounds, drift, scoring thresholds and report lengths under `extensions.agentic.homeostasis.variables`. A zero correction rate or maximum pauses correction.
+- Configure setpoint and load trend windows and thresholds under `extensions.agentic.homeostasis.trends`. Set the regulation and correction intervals under `extensions.agentic.homeostasis.timers`.
+- Accept a named `observed_value:` in `Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint#update` while retaining the original single observation argument.
+- Configure GAIA regulation targets, gains, thresholds, adaptation, load and history limits under `extensions.agentic.homeostasis.regulation`. All numeric defaults for these settings live in `Legion::Extensions::Agentic::Homeostasis.default_settings`. Changes apply on the next measured tick without resetting unaffected learned targets.
+- Put `idle_budget` and `valid_idle_budget?` on the stateless `Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget` helper. Require `legion/extensions/agentic/homeostasis/metabolism/helpers/idle_budget`.
+- Configure rolling capacity, window, lease, failure streak and per-outcome backoff through `extensions.agentic.homeostasis.idle_budget`. Invalid settings deny new reservations.
+- Restore version 1 snapshots under their original terms. Version 2 retains the issuing policy so a live reservation or cooldown can survive settings changes.
+
+### Dependencies
+- Require `legion-settings` 1.4.5 or later for nested extension settings and native default merging.
+
+### Fixed
+- Register extension defaults with the settings loader so partial overrides, reloads and standalone GAIA calls use the same settings. Preserve the original terms of issued budget leases.
+- Skip invalid phase measurements and adapt only the targets measured on the current tick.
+- Include `success` in regulation and variable reports. Invalid variable categories return `success: false`.
+- Let the correction timer use the same engine as the variable runner without requiring a client constructor. Standalone clients retain their own engines.
+- Homeostasis now uses observed prediction accuracy, ignores empty or failed measurements and never treats confidence as measured accuracy.
+- Load the regulator and its supporting models when the runner is required independently.
+- Retain the 0.1.10 fixes for idle maintenance and integer timing measurements in local builds.
+
 ## [0.1.10] - 2026-10-29
 ### Fixed
 - Preserve homeostatic state and the last valid modulation during observation-free maintenance instead of replaying stale observations.

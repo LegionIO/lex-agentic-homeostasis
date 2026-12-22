@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/homeostasis/settings'
 
 module Legion
   module Extensions
@@ -18,7 +19,10 @@ module Legion
               end
 
               def time
-                30
+                seconds = Legion::Extensions::Agentic::Homeostasis.settings[:timers][:correct_seconds]
+                return seconds if seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
+
+                raise ArgumentError, 'correct_seconds must be positive and finite'
               end
 
               def run_now?

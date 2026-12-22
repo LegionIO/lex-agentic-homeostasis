@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/cognitive_variable'
+require 'legion/extensions/agentic/homeostasis/homeostasis/helpers/homeostasis_engine'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +11,27 @@ module Legion
         module Homeostasis
           module Runners
             module CognitiveHomeostasis
-              include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
+              extend self
 
-              def create_cognitive_variable(name:, category: :general, setpoint: nil,
+              ENGINE_INIT_LOCK = Mutex.new.freeze
+              private_constant :ENGINE_INIT_LOCK
+
+              def create_cognitive_variable(name:, category: nil, setpoint: nil,
                                             tolerance: nil, correction_rate: nil,
                                             initial_value: nil, **)
                 var = engine.create_variable(
                   name:            name,
                   category:        category,
-                  setpoint:        setpoint || Helpers::Constants::DEFAULT_SETPOINT,
-                  tolerance:       tolerance || Helpers::Constants::DEFAULT_TOLERANCE,
-                  correction_rate: correction_rate || Helpers::Constants::CORRECTION_RATE,
+                  setpoint:        setpoint,
+                  tolerance:       tolerance,
+                  correction_rate: correction_rate,
                   initial_value:   initial_value
                 )
+                unless var
+                  disabled = Legion::Extensions::Agentic::Homeostasis.settings[:variables][:max_variables].zero?
+                  return { success: false, error: disabled ? 'variable capacity disabled' : 'unknown variable category' }
+                end
+
                 { success: true }.merge(var.to_h)
               end
 
@@ -43,8 +55,7 @@ module Legion
               end
 
               def drift_all_variables(rate: nil, **)
-                r = rate || Helpers::Constants::DRIFT_RATE
-                count = engine.drift_all(rate: r)
+                count = engine.drift_all(rate: rate)
                 { success: true, drifted: count }
               end
 
@@ -65,13 +76,13 @@ module Legion
                 { success: true, category: category.to_sym, count: vars.size, variables: vars.map(&:to_h) }
               end
 
-              def most_deviated_report(limit: 5, **)
+              def most_deviated_report(limit: Legion::Extensions::Agentic::Homeostasis.settings[:variables][:report_limit], **)
                 vars = engine.most_deviated(limit: limit)
                 { success: true, limit: limit, variables: vars.map(&:to_h) }
               end
 
               def homeostasis_report(**)
-                engine.homeostasis_report
+                engine.homeostasis_report.merge(success: true)
               end
 
               def update_cognitive_homeostasis(**)
@@ -80,7 +91,15 @@ module Legion
               end
 
               def cognitive_homeostasis_stats(**)
-                engine.to_h
+                engine.to_h.merge(success: true)
+              end
+
+              private
+
+              def engine(**)
+                @engine || ENGINE_INIT_LOCK.synchronize do
+                  @engine ||= Legion::Extensions::Agentic::Homeostasis::Homeostasis::Helpers::HomeostasisEngine.new
+                end
               end
             end
           end

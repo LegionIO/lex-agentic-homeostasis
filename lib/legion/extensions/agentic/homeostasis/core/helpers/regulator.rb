@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
+require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_validation'
+require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,15 +12,30 @@ module Legion
         module Core
           module Helpers
             class Regulator
-              attr_reader :setpoints, :signals, :regulation_count
+              attr_reader :setpoints, :signals, :regulation_count, :health_label
 
-              def initialize
-                @setpoints = build_setpoints
+              def initialize(**)
+                settings = Legion::Extensions::Agentic::Homeostasis.settings
+                raise ArgumentError, 'agentic.homeostasis must be a hash' unless settings.is_a?(Hash)
+
+                regulation = settings[:regulation]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
+                @setpoints = build_setpoints(setpoints: regulation[:setpoints])
+                @health_label = :stable
                 @signals = {}
                 @regulation_count = 0
               end
 
               def regulate(observations)
+                settings = Legion::Extensions::Agentic::Homeostasis.settings
+                raise ArgumentError, 'agentic.homeostasis must be a hash' unless settings.is_a?(Hash)
+
+                regulation = settings[:regulation]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
+                @setpoints.each do |name, point|
+                  config = regulation[:setpoints][name]
+                  point.retune!(target: config[:target], tolerance: config[:tolerance], max_deviation: regulation[:max_deviation])
+                end
                 @regulation_count += 1
                 new_signals = {}
 
@@ -23,12 +43,12 @@ module Legion
                   sp = @setpoints[subsystem]
                   next unless sp
 
-                  error = sp.update(value)
-                  gain = Constants::REGULATION_GAIN.fetch(subsystem, 0.2)
-                  signal = compute_signal(error, sp.tolerance, gain)
+                  error = sp.update(observed_value: value)
+                  gain = regulation[:gains][subsystem]
+                  signal = compute_signal(error: error, tolerance: sp.tolerance, gain: gain, regulation: regulation)
 
                   new_signals[subsystem] = {
-                    type:             classify_signal(signal),
+                    type:             classify_signal(signal: signal, threshold: regulation[:signal_threshold]),
                     magnitude:        signal.abs,
                     direction:        signal,
                     error:            error,
@@ -36,8 +56,8 @@ module Legion
                   }
                 end
 
+                @health_label = classify_health(levels: regulation[:health])
                 @signals = new_signals
-                new_signals
               end
 
               def regulation_health
@@ -45,14 +65,6 @@ module Legion
 
                 in_tolerance = @setpoints.values.count(&:within_tolerance?)
                 in_tolerance.to_f / @setpoints.size
-              end
-
-              def health_label
-                health = regulation_health
-                Constants::REGULATION_HEALTH.each do |range, label|
-                  return label if range.cover?(health)
-                end
-                :unknown
               end
 
               def worst_deviation
@@ -70,9 +82,11 @@ module Legion
                 sp.to_h.merge(signal: signal)
               end
 
-              def adapt_setpoints
-                @setpoints.each_value do |sp|
-                  sp.adapt_target if sp.within_tolerance?
+              def adapt_setpoints(**)
+                alpha = Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:adaptation_alpha]
+                @signals.each_key do |name|
+                  sp = @setpoints[name]
+                  sp.adapt_target(alpha: alpha) if sp.within_tolerance?
                 end
               end
 
@@ -88,23 +102,38 @@ module Legion
 
               private
 
-              def build_setpoints
-                Constants::SETPOINTS.to_h do |name, config|
-                  [name, Setpoint.new(name: name, target: config[:target], tolerance: config[:tolerance])]
+              def classify_health(levels:)
+                health = regulation_health
+                return :stable if health >= levels[:stable]
+                return :compensating if health >= levels[:compensating]
+                return :strained if health >= levels[:strained]
+                return :dysregulated if health >= levels[:dysregulated]
+
+                :critical
+              end
+
+              def build_setpoints(setpoints:)
+                # Preserve the subsystem tie order even when only one key is overridden.
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Constants::SUBSYSTEM_NAMES.to_h do |name|
+                  config = setpoints[name]
+                  point = Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Setpoint.new(
+                    name: name, target: config[:target], tolerance: config[:tolerance]
+                  )
+                  [name, point]
                 end
               end
 
-              def compute_signal(error, tolerance, gain)
-                return 0.0 if error.abs <= tolerance * 0.1
+              def compute_signal(error:, tolerance:, gain:, regulation:)
+                return 0.0 if error.abs <= tolerance * regulation[:deadband_ratio]
 
                 correction = -error * gain
-                correction.clamp(Constants::MAX_DAMPEN, Constants::MAX_AMPLIFY)
+                correction.clamp(regulation[:max_dampen], regulation[:max_amplify])
               end
 
-              def classify_signal(signal)
-                if signal < -0.01
+              def classify_signal(signal:, threshold:)
+                if signal < -threshold
                   :dampen
-                elsif signal > 0.01
+                elsif signal > threshold
                   :amplify
                 else
                   :hold

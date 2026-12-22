@@ -11,7 +11,7 @@ end
 
 $LOADED_FEATURES << 'legion/extensions/actors/every'
 
-require_relative '../../../../../../../lib/legion/extensions/agentic/homeostasis/core/actors/regulate'
+require 'legion/extensions/agentic/homeostasis/core/actors/regulate'
 
 RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Actor::Regulate do
   subject(:actor) { described_class.new }
@@ -26,6 +26,16 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Actor::Regulate d
 
   describe '#time' do
     it { expect(actor.time).to eq 30 }
+
+    it 'reads its interval from the homeostasis root and rejects nonpositive timers' do
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { regulate_seconds: 12 } } } }) do
+        expect(actor.time).to eq(12)
+      end
+      Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { regulate_seconds: 0 } } } }) do
+        expect { actor.time }.to raise_error(ArgumentError, /regulate_seconds/)
+      end
+      expect(actor.time).to eq(30)
+    end
   end
 
   describe '#run_now?' do
