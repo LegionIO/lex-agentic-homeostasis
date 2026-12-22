@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.12] - 2026-12-22
+### Added
+- Use the completed tick’s measured time and budget to defer optional preparation while overloaded. The next cheap tick can resume preparation immediately. The decision uses existing cognitive load settings.
+
+### Fixed
+- Count only current measurements for regulation health, deviation and allostatic load. Empty ticks report unknown health and preserve previous measured state.
+- Treat spare time as available capacity and keep the cognitive load target at its configured level.
+- Keep previous cognitive health separate from measured social trust drift. Require explicit pruning counts for memory health and skip deferred or incomplete observations.
+
 ## [0.1.11] - 2026-12-18
 ### Added
 - Configure variable capacity, category, setpoints, tolerances, correction bounds, drift, scoring thresholds and report lengths under `extensions.agentic.homeostasis.variables`. A zero correction rate or maximum pauses correction.

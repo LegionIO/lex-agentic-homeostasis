@@ -5,7 +5,7 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 ## Overview
 
 **Gem**: `lex-agentic-homeostasis`
-**Version**: 0.1.11
+**Version**: 0.1.12
 **Namespace**: `Legion::Extensions::Agentic::Homeostasis`
 
 ## Sub-Modules
@@ -83,6 +83,24 @@ targets. An idle tick keeps the previous modulation and load. The regulator
 uses measured accuracy and never substitutes prediction confidence. Only
 subsystems with valid observations on this tick can adapt their learned targets.
 Regulation and reporting operations return a hash with `success: true` on completion.
+
+Regulation health and load use the subsystems measured on that tick. With
+no measurements, `regulate` returns `health_label: :unknown` and a nil
+`regulation_health`. The overview keeps the last measured state.
+`previous_cognitive_health` reports a prior scoped reflection separately.
+Trust stability comes from measured `social_cognition.trust_drift`.
+Memory health requires both a positive total and a completed pruning count.
+
+The scheduler can call
+`Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.defer_preparation?(tick_result: result)`
+after a tick. It uses the final elapsed time and budget, in seconds, even
+if a slow phase used the whole budget before regulation. By default, load
+above 80% (target plus tolerance) defers optional preparation when the
+configured gain and dampening limit produce a correction above the signal
+threshold. An absent measurement or the next cheap tick imposes no delay.
+Spare capacity contributes to recovery. The cognitive load target stays
+at the configured level so a series of short ticks cannot shrink the budget.
+This decision leaves required input processing and existing checks alone.
 
 | Key | Default and meaning |
 | --- | --- |

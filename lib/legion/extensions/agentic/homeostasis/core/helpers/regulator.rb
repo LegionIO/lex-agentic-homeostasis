@@ -12,7 +12,38 @@ module Legion
         module Core
           module Helpers
             class Regulator
-              attr_reader :setpoints, :signals, :regulation_count, :health_label
+              attr_reader :setpoints, :signals, :regulation_count, :health_label, :measured_setpoints
+
+              def self.load_fraction(elapsed:, budget:, **)
+                return unless [elapsed, budget].all? { |number| number.is_a?(Numeric) && number.real? && number.finite? }
+                return if elapsed.negative? || !budget.positive?
+
+                elapsed >= budget ? 1.0 : elapsed.fdiv(budget)
+              end
+
+              # Use the final measurement even when the tick exceeded budget
+              # before regulation could run. Only that tick's optional work
+              # is deferred. The next decision needs fresh timing evidence.
+              def self.defer_preparation?(tick_result:, **)
+                return false unless tick_result.is_a?(Hash) && tick_result[:success] == true
+
+                load = load_fraction(elapsed: tick_result[:elapsed], budget: tick_result[:budget])
+                return false unless load
+
+                regulation = Legion::Extensions::Agentic::Homeostasis.settings[:regulation]
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
+                limits = regulation[:setpoints][:cognitive_load]
+                return false unless load > limits[:target] + limits[:tolerance]
+
+                correction(error: load - limits[:target], tolerance: limits[:tolerance],
+                           gain: regulation[:gains][:cognitive_load], regulation: regulation) < -regulation[:signal_threshold]
+              end
+
+              def self.correction(error:, tolerance:, gain:, regulation:, **)
+                return 0.0 if error.abs <= tolerance * regulation[:deadband_ratio]
+
+                (-error * gain).clamp(regulation[:max_dampen], regulation[:max_amplify])
+              end
 
               def initialize(**)
                 settings = Legion::Extensions::Agentic::Homeostasis.settings
@@ -21,7 +52,8 @@ module Legion
                 regulation = settings[:regulation]
                 Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
                 @setpoints = build_setpoints(setpoints: regulation[:setpoints])
-                @health_label = :stable
+                @measured_setpoints = {}.freeze
+                @health_label = :unknown
                 @signals = {}
                 @regulation_count = 0
               end
@@ -45,7 +77,7 @@ module Legion
 
                   error = sp.update(observed_value: value)
                   gain = regulation[:gains][subsystem]
-                  signal = compute_signal(error: error, tolerance: sp.tolerance, gain: gain, regulation: regulation)
+                  signal = self.class.correction(error: error, tolerance: sp.tolerance, gain: gain, regulation: regulation)
 
                   new_signals[subsystem] = {
                     type:             classify_signal(signal: signal, threshold: regulation[:signal_threshold]),
@@ -56,19 +88,20 @@ module Legion
                   }
                 end
 
+                @measured_setpoints = @setpoints.select { |name, _point| new_signals.key?(name) }.freeze
                 @health_label = classify_health(levels: regulation[:health])
                 @signals = new_signals
               end
 
               def regulation_health
-                return 1.0 if @setpoints.empty?
+                return if @measured_setpoints.empty?
 
-                in_tolerance = @setpoints.values.count(&:within_tolerance?)
-                in_tolerance.to_f / @setpoints.size
+                in_tolerance = @measured_setpoints.values.count(&:within_tolerance?)
+                in_tolerance.fdiv(@measured_setpoints.size)
               end
 
               def worst_deviation
-                worst = @setpoints.values.max_by(&:deviation_ratio)
+                worst = @measured_setpoints.values.max_by(&:deviation_ratio)
                 return nil unless worst
 
                 { subsystem: worst.name, deviation_ratio: worst.deviation_ratio, error: worst.error }
@@ -104,6 +137,8 @@ module Legion
 
               def classify_health(levels:)
                 health = regulation_health
+                return :unknown unless health
+
                 return :stable if health >= levels[:stable]
                 return :compensating if health >= levels[:compensating]
                 return :strained if health >= levels[:strained]
@@ -121,13 +156,6 @@ module Legion
                   )
                   [name, point]
                 end
-              end
-
-              def compute_signal(error:, tolerance:, gain:, regulation:)
-                return 0.0 if error.abs <= tolerance * regulation[:deadband_ratio]
-
-                correction = -error * gain
-                correction.clamp(regulation[:max_dampen], regulation[:max_amplify])
               end
 
               def classify_signal(signal:, threshold:)

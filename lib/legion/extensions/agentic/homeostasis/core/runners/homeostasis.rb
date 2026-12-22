@@ -29,19 +29,21 @@ module Legion
                   regulator.adapt_setpoints if allostatic_load.classification == :healthy
                 end
 
+                health = regulator.regulation_health unless signals.empty?
                 log.debug("[homeostasis] regulated #{signals.size} subsystems, " \
-                          "health=#{regulator.regulation_health.round(2)}, " \
+                          "health=#{health&.round(2) || :unknown}, " \
                           "allostatic=#{allostatic_load.load.round(2)}")
 
                 {
-                  success:              true,
-                  signals:              signals,
-                  regulation_health:    regulator.regulation_health,
-                  health_label:         regulator.health_label,
-                  allostatic_load:      allostatic_load.load,
-                  allostatic_class:     allostatic_load.classification,
-                  subsystems_regulated: signals.size,
-                  worst_deviation:      regulator.worst_deviation
+                  success:                   true,
+                  signals:                   signals,
+                  regulation_health:         health,
+                  previous_cognitive_health: prior_health(tick_results),
+                  health_label:              signals.empty? ? :unknown : regulator.health_label,
+                  allostatic_load:           allostatic_load.load,
+                  allostatic_class:          allostatic_load.classification,
+                  subsystems_regulated:      signals.size,
+                  worst_deviation:           signals.empty? ? nil : regulator.worst_deviation
                 }
               end
 
@@ -90,7 +92,8 @@ module Legion
                   allostatic_peak:      allostatic_load.peak_load,
                   allostatic_trend:     allostatic_load.trend,
                   subsystems_tracked:   regulator.setpoints.size,
-                  subsystems_deviating: regulator.setpoints.values.count { |element| !element.within_tolerance? },
+                  subsystems_measured:  regulator.signals.size,
+                  subsystems_deviating: regulator.signals.values.count { |signal| !signal[:within_tolerance] },
                   worst_deviation:      regulator.worst_deviation
                 }
               end
@@ -122,7 +125,7 @@ module Legion
               def measured_phase?(phase)
                 return false unless phase.is_a?(Hash) && [nil, :completed, 'completed'].include?(phase[:status])
 
-                phase.values_at(:skip, :skipped, :error).none? && !phase.values_at(:meaningful, :success).include?(false)
+                phase.values_at(:skip, :skipped, :error, :deferred).none? && !phase.values_at(:meaningful, :success).include?(false)
               end
 
               def extract_arousal(tick_results)
@@ -141,11 +144,9 @@ module Legion
               end
 
               def extract_load(tick_results)
-                elapsed = tick_results[:elapsed]
-                budget = tick_results[:budget]
-                return unless measurement?(elapsed) && measurement?(budget) && budget.positive?
-
-                (elapsed.to_f / budget).clamp(0.0, 1.0)
+                Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.load_fraction(
+                  elapsed: tick_results[:elapsed], budget: tick_results[:budget]
+                )
               end
 
               def measurement?(value)
@@ -156,7 +157,7 @@ module Legion
                 memory = tick_results[:memory_consolidation]
                 return unless measured_phase?(memory) && measurement?(memory[:total]) && memory[:total].positive?
 
-                pruned = memory.fetch(:pruned, 0)
+                pruned = memory[:pruned]
                 return unless measurement?(pruned) && pruned <= memory[:total]
 
                 (memory[:total] - pruned).to_f / memory[:total]
@@ -179,11 +180,19 @@ module Legion
                 prediction[:resolved] != [] || !prediction[:accuracy].nil?
               end
 
-              def extract_trust(tick_results)
-                reflection = tick_results[:post_tick_reflection]
-                return unless measured_phase?(reflection)
+              def prior_health(tick_results)
+                health = tick_results[:previous_cognitive_health]
+                health if measurement?(health) && health <= 1
+              end
 
-                reflection[:cognitive_health]
+              def extract_trust(tick_results)
+                social = tick_results[:social_cognition]
+                return unless measured_phase?(social)
+
+                drift = social[:trust_drift]
+                return unless drift.is_a?(Numeric) && drift.real? && drift.finite? && drift.between?(-1, 1)
+
+                1.0 - drift.abs
               end
 
               def extract_attention(tick_results)

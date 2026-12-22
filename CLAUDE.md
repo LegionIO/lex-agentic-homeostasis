@@ -16,6 +16,11 @@ stability and attention breadth.
   Prediction confidence cannot substitute for measured accuracy.
 - When no observations arrive, return empty signals and keep the previous
   load, modulation and learned targets. Adapt only measured subsystems.
+- Only measured setpoints contribute to health, deviation and load. Use
+  explicit trust drift, and keep previous cognitive health separate.
+- Pass completed Tick results to
+  `Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.defer_preparation?`
+  for optional preparation. A new tick supplies its own timing and budget.
 - Use `modulation_for(subsystem:)`, `allostatic_status`, `regulation_overview`
   or `homeostasis_stats` to inspect the current state.
 

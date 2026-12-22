@@ -5,6 +5,40 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
 
   let(:default_points) { Legion::Extensions::Agentic::Homeostasis.default_settings[:regulation][:setpoints] }
 
+  describe '.defer_preparation?' do
+    let(:busy) { { success: true, elapsed: 9, budget: 10 } }
+
+    it 'backs off on a series of busy ticks and recovers on the next cheap one' do
+      busy.freeze
+      5.times { expect(described_class.defer_preparation?(tick_result: busy)).to be(true) }
+      expect(described_class.defer_preparation?(tick_result: busy.merge(elapsed: 8))).to be(false)
+      expect(described_class.defer_preparation?(tick_result: busy.merge(elapsed: 0))).to be(false)
+    end
+
+    it 'uses final timing even if the budget expired before regulation' do
+      tick = busy.merge(elapsed: 11, phases_skipped: [:homeostasis_regulation])
+      expect(described_class.defer_preparation?(tick_result: tick)).to be(true)
+    end
+
+    it 'cannot block work without a valid measured tick' do
+      samples = [nil, {}, busy.except(:elapsed), busy.merge(success: false), busy.merge(budget: 0),
+                 busy.merge(elapsed: Float::NAN), busy.merge(budget: Float::INFINITY),
+                 busy.merge(elapsed: '9'), busy.merge(elapsed: -1), busy.merge(budget: -1)]
+      samples.each { |sample| expect(described_class.defer_preparation?(tick_result: sample)).to be(false) }
+    end
+
+    it 'uses the configured cognitive tolerance, gain, signal threshold and signed cap' do
+      controls = [{ setpoints: { cognitive_load: { tolerance: 0.35 } } },
+                  { gains: { cognitive_load: 0.0 } }, { signal_threshold: 0.2 }, { max_dampen: 0.0 }]
+      controls.each do |policy|
+        Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { regulation: policy } } }) do
+          expect(described_class.defer_preparation?(tick_result: busy)).to be(false)
+        end
+      end
+      expect(described_class.defer_preparation?(tick_result: busy)).to be(true)
+    end
+  end
+
   describe '#initialize' do
     it 'creates setpoints for all configured subsystems' do
       expect(regulator.setpoints.size).to eq(7)
@@ -65,9 +99,24 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
   describe '#health_label' do
     it 'uses the five default health bands as more subsystems deviate' do
       { 0 => :stable, 2 => :compensating, 4 => :strained, 5 => :dysregulated, 6 => :critical }.each do |count, label|
-        regulator.regulate(default_points.keys.first(count).to_h { |name| [name, 0.0] })
+        targets = default_points.transform_values { |point| point[:target] }
+        deviations = targets.keys.first(count).to_h { |name| [name, name == :cognitive_load ? 1.0 : 0.0] }
+        regulator.regulate(targets.merge(deviations))
         expect(regulator.health_label).to eq(label)
       end
+    end
+
+    it 'distinguishes missing readings from an observed target and drops stale deviations' do
+      expect(regulator.regulation_health).to be_nil
+      expect(regulator.health_label).to eq(:unknown)
+      expect(regulator.worst_deviation).to be_nil
+      regulator.regulate(cognitive_load: 1.0)
+      expect(regulator.regulation_health).to eq(0.0)
+      expect(regulator.health_label).to eq(:critical)
+      regulator.regulate(emotional_arousal: 0.4)
+      expect(regulator.regulation_health).to eq(1.0)
+      expect(regulator.worst_deviation).to include(subsystem: :emotional_arousal)
+      expect(regulator.measured_setpoints.keys).to eq([:emotional_arousal])
     end
 
     it 'returns :stable when all is well' do
@@ -78,6 +127,12 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulato
   end
 
   describe '#worst_deviation' do
+    it 'uses canonical subsystem order to settle measured ties regardless of incoming field order' do
+      targets = default_points.transform_values { |point| point[:target] }
+      regulator.regulate(targets.slice(:memory_health, :curiosity_intensity))
+      expect(regulator.worst_deviation).to include(subsystem: :curiosity_intensity, deviation_ratio: 0.0)
+    end
+
     it 'identifies the most deviated subsystem' do
       regulator.regulate(emotional_arousal: 1.0, curiosity_intensity: 0.5)
       worst = regulator.worst_deviation
