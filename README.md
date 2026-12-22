@@ -42,11 +42,11 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 | `FatigueModel::Actor::Update` | Every 60s | Advances fatigue depletion curve |
 | `Metabolism::Actor::Cycle` | Every 120s | Runs all metabolic cycles |
 | `Tempo::Actor::Adapt` | Every 60s | Adapts processing tempo to current load |
-| `Tide::Actors::TideCycle` | Every 60s | Executes tidal maintenance cycle |
-| `Neuromodulation::Actors::Drift` | interval | Applies neuromodulator drift |
-| `NeuralOscillation::Actors::Tick` | interval | Advances oscillation bands |
-| `Surplus::Actors::Replenish` | interval | Replenishes cognitive surplus |
-| `Tectonics::Actors::DriftTick` | interval | Advances tectonic drift |
+| `Tide::Actor::TideCycle` | Every 60s | Executes tidal maintenance cycle |
+| `Neuromodulation::Actor::Drift` | Every 30s | Applies neuromodulator drift |
+| `NeuralOscillation::Actor::Tick` | Every 5s | Advances oscillation bands |
+| `Surplus::Actor::Replenish` | Every 60s | Replenishes cognitive surplus |
+| `Tectonics::Actor::DriftTick` | Every 60s | Advances tectonic drift |
 
 ## Installation
 
