@@ -4,6 +4,7 @@ require 'legion/extensions/agentic/homeostasis/core/helpers/constants'
 require 'legion/extensions/agentic/homeostasis/settings'
 require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_validation'
 require 'legion/extensions/agentic/homeostasis/core/helpers/setpoint'
+require 'legion/logging'
 
 module Legion
   module Extensions
@@ -12,6 +13,8 @@ module Legion
         module Core
           module Helpers
             class Regulator
+              extend Legion::Logging::Helper
+
               attr_reader :setpoints, :signals, :regulation_count, :health_label, :measured_setpoints
 
               def self.load_fraction(elapsed:, budget:, **)
@@ -25,18 +28,28 @@ module Legion
               # before regulation could run. Only that tick's optional work
               # is deferred. The next decision needs fresh timing evidence.
               def self.defer_preparation?(tick_result:, **)
-                return false unless tick_result.is_a?(Hash) && tick_result[:success] == true
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                unless tick_result.is_a?(Hash) && tick_result[:success] == true
+                  log.debug('Preparation pressure unavailable reason=incomplete_tick')
+                  return false
+                end
 
                 load = load_fraction(elapsed: tick_result[:elapsed], budget: tick_result[:budget])
-                return false unless load
+                unless load
+                  log.debug('Preparation pressure unavailable reason=missing_measurement')
+                  return false
+                end
 
                 regulation = Legion::Extensions::Agentic::Homeostasis.settings[:regulation]
                 Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate!(regulation: regulation)
                 limits = regulation[:setpoints][:cognitive_load]
-                return false unless load > limits[:target] + limits[:tolerance]
-
-                correction(error: load - limits[:target], tolerance: limits[:tolerance],
-                           gain: regulation[:gains][:cognitive_load], regulation: regulation) < -regulation[:signal_threshold]
+                log.debug("Preparation pressure load=#{load} target=#{limits[:target]} tolerance=#{limits[:tolerance]}")
+                defer = load > limits[:target] + limits[:tolerance] &&
+                        correction(error: load - limits[:target], tolerance: limits[:tolerance],
+                                   gain: regulation[:gains][:cognitive_load], regulation: regulation) < -regulation[:signal_threshold]
+                elapsed = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("Preparation evaluated deferred=#{defer} duration_ms=#{elapsed.round(3)}")
+                defer
               end
 
               def self.correction(error:, tolerance:, gain:, regulation:, **)

@@ -19,6 +19,8 @@ module Legion
               include Legion::Logging::Helper
 
               def regulate(tick_results: {}, **)
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                log.debug("[core] action=#{__method__} tick_fields=#{tick_results.size}")
                 observations = extract_observations(tick_results)
                 signals = {}
                 unless observations.empty?
@@ -34,7 +36,7 @@ module Legion
                           "health=#{health&.round(2) || :unknown}, " \
                           "allostatic=#{allostatic_load.load.round(2)}")
 
-                {
+                reply = {
                   success:                   true,
                   signals:                   signals,
                   regulation_health:         health,
@@ -45,32 +47,46 @@ module Legion
                   subsystems_regulated:      signals.size,
                   worst_deviation:           signals.empty? ? nil : regulator.worst_deviation
                 }
+                elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("[core] action=#{__method__} measured=#{signals.size} health=#{reply[:health_label]} duration_ms=#{elapsed_ms.round(3)}")
+                reply
               end
 
               def modulation_for(subsystem:, **)
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                log.debug("[core] action=#{__method__} source=measured_signals")
                 sym = subsystem.to_sym
                 signal = regulator.signals[sym]
                 sp_status = regulator.subsystem_status(sym)
 
                 log.debug("[homeostasis] modulation query: #{sym} -> #{signal&.dig(:type) || :unknown}")
 
-                {
+                reply = {
                   success:         true,
                   subsystem:       sym,
                   signal:          signal || { type: :hold, magnitude: 0.0, direction: 0.0 },
                   setpoint:        sp_status&.slice(:target, :tolerance, :current_value, :error, :within_tolerance),
                   allostatic_load: allostatic_load.load
                 }
+                elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("[core] action=#{__method__} signal=#{reply[:signal][:type]} duration_ms=#{elapsed_ms.round(3)}")
+                reply
               end
 
               def allostatic_status(**)
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[homeostasis] allostatic load=#{allostatic_load.load.round(2)} (#{allostatic_load.classification})")
 
-                allostatic_load.to_h.merge(success: true)
+                reply = allostatic_load.to_h.merge(success: true)
+                elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("[core] action=#{__method__} load=#{allostatic_load.classification} duration_ms=#{elapsed_ms.round(3)}")
+                reply
               end
 
               def regulation_overview(**)
-                {
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                log.debug("[core] action=#{__method__} source=setpoints")
+                reply = {
                   success:          true,
                   health:           regulator.regulation_health,
                   health_label:     regulator.health_label,
@@ -79,10 +95,15 @@ module Legion
                   signals:          regulator.signals,
                   regulation_count: regulator.regulation_count
                 }
+                elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("[core] action=#{__method__} regulated=#{reply[:regulation_count]} duration_ms=#{elapsed_ms.round(3)}")
+                reply
               end
 
               def homeostasis_stats(**)
-                {
+                started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                log.debug("[core] action=#{__method__} source=regulator")
+                reply = {
                   success:              true,
                   regulation_count:     regulator.regulation_count,
                   regulation_health:    regulator.regulation_health,
@@ -96,6 +117,10 @@ module Legion
                   subsystems_deviating: regulator.signals.values.count { |signal| !signal[:within_tolerance] },
                   worst_deviation:      regulator.worst_deviation
                 }
+                elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                log.info("[core] action=#{__method__} measured=#{reply[:subsystems_measured]} deviating=#{reply[:subsystems_deviating]} " \
+                         "duration_ms=#{elapsed_ms.round(3)}")
+                reply
               end
 
               private

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/agentic/homeostasis/settings'
+require 'legion/logging'
 
 module Legion
   module Extensions
@@ -18,7 +19,34 @@ module Legion
               OUTCOMES = %i[busy timeout provider_missing invalid_response error].freeze
 
               class << self
+                include Legion::Logging::Helper
+
                 def idle_budget(scope:, now:, state: nil, event: :reserve, attempt_id: nil, outcome: nil, **)
+                  started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
+                  log.debug("Idle budget checking saved=#{!state.nil?} attempt=#{!attempt_id.nil?}")
+                  decision = transition(scope: scope, now: now, state: state, event: event, attempt_id: attempt_id, outcome: outcome)
+                  duration = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
+                  message = "Idle budget reason=#{decision[:reason]} remaining=#{decision[:remaining]} duration_ms=#{duration.round(3)}"
+                  failure = OUTCOMES.find { |kind| kind.to_s == outcome.to_s } if decision[:reason] == :finished
+                  if failure
+                    log.warn("#{message} outcome=#{failure}")
+                  elsif %i[ready reserved finished budget_exhausted in_flight backoff duplicate].include?(decision[:reason])
+                    log.info(message)
+                  else
+                    log.warn(message)
+                  end
+                  decision
+                end
+
+                def valid_idle_budget?(scope:, state:, **)
+                  valid = token?(value: scope) && (state.nil? || !snapshot(state: state, scope: scope).nil?)
+                  log.warn('Idle budget snapshot rejected reason=invalid_state') unless valid
+                  valid
+                end
+
+                private
+
+                def transition(scope:, now:, state:, event:, attempt_id:, outcome:)
                   saved = snapshot(state: state, scope: scope) unless state.nil?
                   return result(reason: :invalid_state, state: state) unless token?(value: scope) && (state.nil? || saved)
 
@@ -41,12 +69,6 @@ module Legion
 
                   availability(event: event, **context) || reserve(scope: scope, attempt_id: attempt_id, **context)
                 end
-
-                def valid_idle_budget?(scope:, state:, **)
-                  token?(value: scope) && (state.nil? || !snapshot(state: state, scope: scope).nil?)
-                end
-
-                private
 
                 def validated_policy(value:)
                   policy = normalize(value: value, keys: LIMITS + [:backoff_seconds])

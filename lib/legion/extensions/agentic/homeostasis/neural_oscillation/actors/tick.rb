@@ -8,7 +8,9 @@ module Legion
           module Actor
             class Tick < Legion::Extensions::Actors::Every
               def time
-                5
+                seconds = 5
+                log.debug("Timer function=#{runner_function} interval_seconds=#{seconds}")
+                seconds
               end
 
               def use_runner?

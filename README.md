@@ -225,6 +225,19 @@ and honors any existing cooldown. Lowering capacity can require multiple debits
 to expire before another reservation. An invalid snapshot, a backwards clock or
 a stale receipt preserves the original state and grants no work.
 
+## Runtime logs
+
+Legion’s logger carries the host’s correlation context. Debug events describe
+the timer interval, available measurements and regulation thresholds. Info
+events include the runner action, result and monotonic `duration_ms`. A tick
+with `measured=0` has no usable observations. The regulator preserves its
+previous load in that case.
+
+The idle budget reports the remaining capacity and a decision such as
+`reserved`, `in_flight` or `backoff`. Warnings distinguish rejected snapshots,
+stale settlements and provider failures. A reservation grants an attempt.
+Only a successful settlement confirms that the work finished successfully.
+
 ## Development
 
 ```bash

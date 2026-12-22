@@ -18,7 +18,9 @@ module Legion
               end
 
               def time
-                120
+                seconds = 120
+                log.debug("Timer function=#{runner_function} interval_seconds=#{seconds}")
+                seconds
               end
 
               def run_now?
