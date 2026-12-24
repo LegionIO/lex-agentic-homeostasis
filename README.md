@@ -5,7 +5,7 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 ## Overview
 
 **Gem**: `lex-agentic-homeostasis`
-**Version**: 0.1.11
+**Version**: 0.1.12
 **Namespace**: `Legion::Extensions::Agentic::Homeostasis`
 
 ## Sub-Modules
@@ -35,18 +35,18 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 
 ## Actors
 
-| Actor | Interval | What It Does |
-|-------|----------|--------------|
-| `Core::Actor::Regulate` | Every 30s by default | Preserves the most recent modulation and load until a measured tick arrives |
-| `Homeostasis::Actor::Correct` | Every 30s by default | Corrects all out-of-tolerance cognitive variables |
-| `FatigueModel::Actor::Update` | Every 60s | Advances fatigue depletion curve |
-| `Metabolism::Actor::Cycle` | Every 120s | Runs all metabolic cycles |
-| `Tempo::Actor::Adapt` | Every 60s | Adapts processing tempo to current load |
-| `Tide::Actor::TideCycle` | Every 60s | Executes tidal maintenance cycle |
-| `Neuromodulation::Actor::Drift` | Every 30s | Applies neuromodulator drift |
-| `NeuralOscillation::Actor::Tick` | Every 5s | Advances oscillation bands |
-| `Surplus::Actor::Replenish` | Every 60s | Replenishes cognitive surplus |
-| `Tectonics::Actor::DriftTick` | Every 60s | Advances tectonic drift |
+| Actor | Default | Setting under `extensions.agentic.homeostasis.timers` | What It Does |
+|-------|---------|------------------------------------------------------|--------------|
+| `Core::Actor::Regulate` | 30s | `regulate_seconds` | Preserves the most recent modulation and load until a measured tick arrives |
+| `Homeostasis::Actor::Correct` | 30s | `correct_seconds` | Corrects all out-of-tolerance cognitive variables |
+| `FatigueModel::Actor::Update` | 60s | `fatigue_model_update_seconds` | Advances fatigue depletion curve |
+| `Metabolism::Actor::Cycle` | 120s | `metabolism_cycle_seconds` | Runs all metabolic cycles |
+| `Tempo::Actor::Adapt` | 60s | `tempo_adapt_seconds` | Adapts processing tempo to current load |
+| `Tide::Actor::TideCycle` | 60s | `tide_cycle_seconds` | Executes tidal maintenance cycle |
+| `Neuromodulation::Actor::Drift` | 30s | `neuromodulation_drift_seconds` | Applies neuromodulator drift |
+| `NeuralOscillation::Actor::Tick` | 5s | `neural_oscillation_tick_seconds` | Advances oscillation bands |
+| `Surplus::Actor::Replenish` | 60s | `surplus_replenish_seconds` | Replenishes cognitive surplus |
+| `Tectonics::Actor::DriftTick` | 60s | `tectonics_drift_tick_seconds` | Advances tectonic drift |
 
 ## Installation
 
@@ -84,6 +84,24 @@ uses measured accuracy and never substitutes prediction confidence. Only
 subsystems with valid observations on this tick can adapt their learned targets.
 Regulation and reporting operations return a hash with `success: true` on completion.
 
+Regulation health and load use the subsystems measured on that tick. With
+no measurements, `regulate` returns `health_label: :unknown` and a nil
+`regulation_health`. The overview keeps the last measured state.
+`previous_cognitive_health` reports a prior scoped reflection separately.
+Trust stability comes from measured `social_cognition.trust_drift`.
+Memory health requires both a positive total and a completed pruning count.
+
+The scheduler can call
+`Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator.defer_preparation?(tick_result: result)`
+after a tick. It uses the final elapsed time and budget, in seconds, even
+if a slow phase used the whole budget before regulation. By default, load
+above 80% (target plus tolerance) defers optional preparation when the
+configured gain and dampening limit produce a correction above the signal
+threshold. An absent measurement or the next cheap tick imposes no delay.
+Spare capacity contributes to recovery. The cognitive load target stays
+at the configured level so a series of short ticks cannot shrink the budget.
+This decision leaves required input processing and existing checks alone.
+
 | Key | Default and meaning |
 | --- | --- |
 | `setpoints`, `gains` | The [seven subsystem defaults](lib/legion/extensions/agentic/homeostasis/settings.rb) supply targets, tolerances and correction gains. A gain of zero disables correction for that subsystem. |
@@ -109,9 +127,9 @@ uses the slope of the last `setpoint_window` observations (10) and a
 and last of `recovery_window` samples (5). Each calculation requires
 `minimum_samples` (3) and always needs at least two observations.
 
-Under `extensions.agentic.homeostasis.timers`, `regulate_seconds` and
-`correct_seconds` each default to 30. Both intervals must be positive and
-finite. The host reads them when it starts each timer.
+Set [actor intervals](#actors) under `extensions.agentic.homeostasis.timers`.
+The host reads positive, finite seconds when it starts each timer. A partial
+override such as `{"tempo_adapt_seconds": 90}` leaves all other timers unchanged.
 
 ## Cognitive variable correction
 
@@ -206,6 +224,19 @@ The next check or reservation applies the current limits to the retained debits
 and honors any existing cooldown. Lowering capacity can require multiple debits
 to expire before another reservation. An invalid snapshot, a backwards clock or
 a stale receipt preserves the original state and grants no work.
+
+## Runtime logs
+
+Legion’s logger carries the host’s correlation context. Debug events describe
+the timer interval, available measurements and regulation thresholds. Info
+events include the runner action, result and monotonic `duration_ms`. A tick
+with `measured=0` has no usable observations. The regulator preserves its
+previous load in that case.
+
+The idle budget reports the remaining capacity and a decision such as
+`reserved`, `in_flight` or `backoff`. Warnings distinguish rejected snapshots,
+stale settlements and provider failures. A reservation grants an attempt.
+Only a successful settlement confirms that the work finished successfully.
 
 ## Development
 

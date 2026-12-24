@@ -28,12 +28,16 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Actor::Regulate d
     it { expect(actor.time).to eq 30 }
 
     it 'reads its interval from the homeostasis root and rejects nonpositive timers' do
+      logger = instance_spy(Legion::Logging::TaggedLogger)
+      allow(actor).to receive(:log).and_return(logger)
       Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { regulate_seconds: 12 } } } }) do
         expect(actor.time).to eq(12)
       end
+      expect(logger).to have_received(:debug).with(include('function=regulate interval_seconds=12'))
       Legion::Settings.with_overlay(extensions: { agentic: { homeostasis: { timers: { regulate_seconds: 0 } } } }) do
         expect { actor.time }.to raise_error(ArgumentError, /regulate_seconds/)
       end
+      expect(logger).to have_received(:warn).with(include('function=regulate reason=invalid_interval'))
       expect(actor.time).to eq(30)
     end
   end
