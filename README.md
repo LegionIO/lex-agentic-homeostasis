@@ -35,18 +35,18 @@ Domain consolidation gem for homeostasis, self-regulation, and internal state ma
 
 ## Actors
 
-| Actor | Interval | What It Does |
-|-------|----------|--------------|
-| `Core::Actor::Regulate` | Every 30s by default | Preserves the most recent modulation and load until a measured tick arrives |
-| `Homeostasis::Actor::Correct` | Every 30s by default | Corrects all out-of-tolerance cognitive variables |
-| `FatigueModel::Actor::Update` | Every 60s | Advances fatigue depletion curve |
-| `Metabolism::Actor::Cycle` | Every 120s | Runs all metabolic cycles |
-| `Tempo::Actor::Adapt` | Every 60s | Adapts processing tempo to current load |
-| `Tide::Actor::TideCycle` | Every 60s | Executes tidal maintenance cycle |
-| `Neuromodulation::Actor::Drift` | Every 30s | Applies neuromodulator drift |
-| `NeuralOscillation::Actor::Tick` | Every 5s | Advances oscillation bands |
-| `Surplus::Actor::Replenish` | Every 60s | Replenishes cognitive surplus |
-| `Tectonics::Actor::DriftTick` | Every 60s | Advances tectonic drift |
+| Actor | Default | Setting under `extensions.agentic.homeostasis.timers` | What It Does |
+|-------|---------|------------------------------------------------------|--------------|
+| `Core::Actor::Regulate` | 30s | `regulate_seconds` | Preserves the most recent modulation and load until a measured tick arrives |
+| `Homeostasis::Actor::Correct` | 30s | `correct_seconds` | Corrects all out-of-tolerance cognitive variables |
+| `FatigueModel::Actor::Update` | 60s | `fatigue_model_update_seconds` | Advances fatigue depletion curve |
+| `Metabolism::Actor::Cycle` | 120s | `metabolism_cycle_seconds` | Runs all metabolic cycles |
+| `Tempo::Actor::Adapt` | 60s | `tempo_adapt_seconds` | Adapts processing tempo to current load |
+| `Tide::Actor::TideCycle` | 60s | `tide_cycle_seconds` | Executes tidal maintenance cycle |
+| `Neuromodulation::Actor::Drift` | 30s | `neuromodulation_drift_seconds` | Applies neuromodulator drift |
+| `NeuralOscillation::Actor::Tick` | 5s | `neural_oscillation_tick_seconds` | Advances oscillation bands |
+| `Surplus::Actor::Replenish` | 60s | `surplus_replenish_seconds` | Replenishes cognitive surplus |
+| `Tectonics::Actor::DriftTick` | 60s | `tectonics_drift_tick_seconds` | Advances tectonic drift |
 
 ## Installation
 
@@ -127,9 +127,9 @@ uses the slope of the last `setpoint_window` observations (10) and a
 and last of `recovery_window` samples (5). Each calculation requires
 `minimum_samples` (3) and always needs at least two observations.
 
-Under `extensions.agentic.homeostasis.timers`, `regulate_seconds` and
-`correct_seconds` each default to 30. Both intervals must be positive and
-finite. The host reads them when it starts each timer.
+Set [actor intervals](#actors) under `extensions.agentic.homeostasis.timers`.
+The host reads positive, finite seconds when it starts each timer. A partial
+override such as `{"tempo_adapt_seconds": 90}` leaves all other timers unchanged.
 
 ## Cognitive variable correction
 

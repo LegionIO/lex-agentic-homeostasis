@@ -2,6 +2,7 @@
 
 ## [0.1.12] - 2026-12-22
 ### Added
+- Configure all ten Homeostasis actor intervals in `extensions.agentic.homeostasis.timers`. Preserve the existing schedule and reject invalid durations before scheduling.
 - Log timer intervals, runner decisions and elapsed milliseconds through Legion. Distinguish normal budget deferrals from invalid reservations and failed provider work.
 - Use the completed tick’s measured time and budget to defer optional preparation while overloaded. The next cheap tick can resume preparation immediately. The decision uses existing cognitive load settings.
 

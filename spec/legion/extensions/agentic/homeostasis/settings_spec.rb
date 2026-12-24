@@ -13,7 +13,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis, '.default_settings' do
       require 'legion/settings'
 
       Tempfile.create(['homeostasis', '.json']) do |file|
-        overrides = { idle_budget: { capacity: 2 }, regulation: { gains: { cognitive_load: 0 } } }
+        overrides = { idle_budget: { capacity: 2 }, regulation: { gains: { cognitive_load: 0 } }, timers: { tempo_adapt_seconds: 19 } }
         agentic = { homeostasis: overrides, sibling: { enabled: false } }
         File.write(file.path, Legion::JSON.dump({ extensions: { agentic: agentic } }))
         Legion::Settings.load(config_file: file.path)
@@ -23,6 +23,8 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis, '.default_settings' do
         budget = Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::IdleBudget
         runner = Object.new.extend(Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeostasis)
         tick = { elapsed: 9, budget: 10 }
+        timers = Legion::Extensions::Agentic::Homeostasis.settings[:timers]
+        abort unless timers.values_at(:tempo_adapt_seconds, :tide_cycle_seconds) == [19, 60]
         abort unless budget.idle_budget(scope: 'a' * 64, event: :check, now: 2)[:remaining] == 2
         abort unless runner.regulate(tick_results: tick)[:signals][:cognitive_load][:direction].zero?
         abort unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == false
@@ -30,6 +32,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis, '.default_settings' do
         agentic[:homeostasis] = { regulation: { gains: { cognitive_load: 0.25 } } }
         File.write(file.path, Legion::JSON.dump({ extensions: { agentic: agentic } }))
         Legion::Settings.reload!
+        abort unless Legion::Extensions::Agentic::Homeostasis.settings[:timers][:tempo_adapt_seconds] == 60
         abort unless budget.idle_budget(scope: 'a' * 64, event: :check, now: 2)[:remaining] == 6
         abort unless runner.regulate(tick_results: tick)[:signals][:cognitive_load][:direction].round(3) == -0.075
         abort unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == false
@@ -66,7 +69,11 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis, '.default_settings' do
       balance_thresholds: { optimal: 0.8, stable: 0.6, normal: 0.4, strained: 0.2 },
       deviation_thresholds: { extreme: 0.75, major: 0.5, moderate: 0.25, minor: 0.1 }
     )
-    expect(defaults[:timers]).to eq(regulate_seconds: 30, correct_seconds: 30)
+    expect(defaults[:timers]).to eq(
+      regulate_seconds: 30, correct_seconds: 30, fatigue_model_update_seconds: 60, metabolism_cycle_seconds: 120,
+      neural_oscillation_tick_seconds: 5, neuromodulation_drift_seconds: 30, surplus_replenish_seconds: 60,
+      tectonics_drift_tick_seconds: 60, tempo_adapt_seconds: 60, tide_cycle_seconds: 60
+    )
     expect(defaults[:trends]).to eq(minimum_samples: 3, setpoint_window: 10, setpoint_threshold: 0.01,
                                     load_window: 20, load_threshold: 0.05, recovery_window: 5)
   end
