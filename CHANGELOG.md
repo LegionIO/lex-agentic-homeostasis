@@ -7,6 +7,8 @@
 - Use the completed tick’s measured time and budget to defer optional preparation while overloaded. The next cheap tick can resume preparation immediately. The decision uses existing cognitive load settings.
 
 ### Fixed
+- Return explicit runner success values without removing existing result fields, and propagate programming errors instead of reporting a successful timer cycle.
+- Use fully qualified sibling constants throughout the changed runner surface and reject malformed timer settings consistently.
 - Count only current measurements for regulation health, deviation and allostatic load. Empty ticks report unknown health and preserve previous measured state.
 - Treat spare time as available capacity and keep the cognitive load target at its configured level.
 - Keep previous cognitive health separate from measured social trust drift. Require explicit pruning counts for memory health and skip deferred or incomplete observations.

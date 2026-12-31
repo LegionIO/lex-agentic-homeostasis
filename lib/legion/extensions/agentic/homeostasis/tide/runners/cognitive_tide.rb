@@ -41,7 +41,9 @@ module Legion
                 eng   = engine || tide_engine
                 level = eng.composite_tide_level
                 phase = eng.current_phase
-                label = Helpers::Constants::TIDE_LABELS.find { |tl| tl[:range].cover?(level) }&.fetch(:label, 'ebb')
+                label = Legion::Extensions::Agentic::Homeostasis::Tide::Helpers::Constants::TIDE_LABELS.find do |tl|
+                  tl[:range].cover?(level)
+                end&.fetch(:label, 'ebb')
                 log.debug("[cognitive_tide] check_tide: level=#{level.round(3)} phase=#{phase} label=#{label}")
                 reply = {
                   success: true,
@@ -136,7 +138,7 @@ module Legion
                 phase            = eng.current_phase
                 level            = eng.composite_tide_level
                 log.debug("[tide] maintenance: pools=#{pools_maintained} phase=#{phase} level=#{level}")
-                reply = { pools_maintained: pools_maintained, current_phase: phase, tide_level: level }
+                reply = { success: true, pools_maintained: pools_maintained, current_phase: phase, tide_level: level }
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[tide] action=#{__method__} pools=#{pools_maintained} phase=#{phase} duration_ms=#{elapsed_ms.round(3)}")
                 reply
@@ -145,7 +147,7 @@ module Legion
               private
 
               def tide_engine
-                @tide_engine ||= Helpers::TideEngine.new
+                @tide_engine ||= Legion::Extensions::Agentic::Homeostasis::Tide::Helpers::TideEngine.new
               end
             end
           end

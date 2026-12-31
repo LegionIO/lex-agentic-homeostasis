@@ -20,10 +20,10 @@ module Legion
                           "label=#{report[:surplus_label]} quality=#{report[:quality_label]}")
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} availability=#{report[:surplus_label]} duration_ms=#{elapsed_ms.round(3)}")
-                report
+                report.merge(success: true)
               end
 
-              def allocate_surplus(activity_type:, amount: Helpers::Constants::SURPLUS_THRESHOLD, **)
+              def allocate_surplus(activity_type:, amount: Legion::Extensions::Agentic::Homeostasis::Surplus::Helpers::Constants::SURPLUS_THRESHOLD, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 result = surplus_engine.allocate!(activity_type: activity_type, amount: amount)
                 if result[:allocated]
@@ -35,7 +35,7 @@ module Legion
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.warn("[surplus] action=#{__method__} reason=#{result[:reason]}") unless result[:allocated]
                 log.info("[surplus] action=#{__method__} allocated=#{result[:allocated]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: result[:allocated])
               end
 
               def release_surplus(allocation_id:, **)
@@ -49,7 +49,7 @@ module Legion
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.warn("[surplus] action=#{__method__} reason=#{result[:reason]}") unless result[:released]
                 log.info("[surplus] action=#{__method__} released=#{result[:released]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: result[:released])
               end
 
               def commit_capacity(amount:, **)
@@ -59,7 +59,7 @@ module Legion
                           "surplus=#{result[:available_surplus].round(2)}")
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} committed=#{result[:committed]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: true)
               end
 
               def uncommit_capacity(amount:, **)
@@ -69,7 +69,7 @@ module Legion
                           "surplus=#{result[:available_surplus].round(2)}")
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} committed=#{result[:committed]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: true)
               end
 
               def replenish_surplus(**)
@@ -79,7 +79,7 @@ module Legion
                           "surplus=#{result[:available_surplus].round(2)}")
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} gained=#{result[:gained]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: true)
               end
 
               def deplete_surplus(amount:, **)
@@ -89,14 +89,14 @@ module Legion
                           "surplus=#{result[:available_surplus].round(2)}")
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} remaining=#{result[:available_surplus]} duration_ms=#{elapsed_ms.round(3)}")
-                result
+                result.merge(success: true)
               end
 
               def surplus_allocations(**)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 allocations = surplus_engine.allocations.values.select(&:active?).map(&:to_h)
                 log.debug("[cognitive_surplus] allocations count=#{allocations.size}")
-                reply = { allocations: allocations, count: allocations.size }
+                reply = { success: true, allocations: allocations, count: allocations.size }
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[surplus] action=#{__method__} count=#{reply[:count]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
@@ -105,7 +105,7 @@ module Legion
               private
 
               def surplus_engine
-                @surplus_engine ||= Helpers::SurplusEngine.new
+                @surplus_engine ||= Legion::Extensions::Agentic::Homeostasis::Surplus::Helpers::SurplusEngine.new
               end
             end
           end

@@ -31,9 +31,9 @@ module Legion
                   return { success: false, reason: :missing_content }
                 end
 
-                unless Helpers::Constants::ORE_TYPES.include?(ore_type.to_sym)
+                unless Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::Constants::ORE_TYPES.include?(ore_type.to_sym)
                   log.warn("[furnace] action=#{__method__} reason=invalid_ore_type")
-                  return { success: false, reason: :invalid_ore_type, valid: Helpers::Constants::ORE_TYPES }
+                  return { success: false, reason: :invalid_ore_type, valid: Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::Constants::ORE_TYPES }
                 end
 
                 result = furnace(engine).add_ore(
@@ -97,7 +97,7 @@ module Legion
                 { success: false, reason: :argument_error, message: e.message }
               end
 
-              def heat(crucible_id: nil, rate: Helpers::Constants::HEAT_RATE, engine: nil, **)
+              def heat(crucible_id: nil, rate: Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::Constants::HEAT_RATE, engine: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[furnace] action=#{__method__} custom_engine=#{!engine.nil?}")
                 unless crucible_id
@@ -126,9 +126,9 @@ module Legion
                 end
 
                 alloy_sym = alloy_type&.to_sym
-                if alloy_sym && !Helpers::Constants::ALLOY_TYPES.include?(alloy_sym)
+                if alloy_sym && !Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::Constants::ALLOY_TYPES.include?(alloy_sym)
                   log.warn("[furnace] action=#{__method__} reason=invalid_alloy_type")
-                  return { success: false, reason: :invalid_alloy_type, valid: Helpers::Constants::ALLOY_TYPES }
+                  return { success: false, reason: :invalid_alloy_type, valid: Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::Constants::ALLOY_TYPES }
                 end
 
                 result = furnace(engine).smelt(crucible_id: crucible_id, alloy_type: alloy_sym)
@@ -174,9 +174,9 @@ module Legion
               private
 
               def furnace(engine)
-                return engine if engine.is_a?(Helpers::FurnaceEngine)
+                return engine if engine.is_a?(Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::FurnaceEngine)
 
-                @furnace ||= Helpers::FurnaceEngine.new
+                @furnace ||= Legion::Extensions::Agentic::Homeostasis::Furnace::Helpers::FurnaceEngine.new
               end
 
               def log_debug(msg)

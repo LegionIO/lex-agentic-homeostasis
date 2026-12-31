@@ -37,7 +37,7 @@ module Legion
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[cocoon] action=#{__method__} custom_engine=#{!engine.nil?}")
                 eng = engine || @default_engine
-                eng.gestate_all!(rate || Helpers::Constants::MATURITY_RATE)
+                eng.gestate_all!(rate || Legion::Extensions::Agentic::Homeostasis::Cocoon::Helpers::Constants::MATURITY_RATE)
                 reply = { success: true }
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[cocoon] action=#{__method__} result=advanced duration_ms=#{elapsed_ms.round(3)}")

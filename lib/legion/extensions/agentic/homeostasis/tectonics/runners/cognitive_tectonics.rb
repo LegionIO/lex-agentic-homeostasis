@@ -103,7 +103,7 @@ module Legion
               private
 
               def tectonic_engine(engine)
-                engine || @tectonic_engine ||= Helpers::TectonicEngine.new
+                engine || @tectonic_engine ||= Legion::Extensions::Agentic::Homeostasis::Tectonics::Helpers::TectonicEngine.new
               end
             end
           end

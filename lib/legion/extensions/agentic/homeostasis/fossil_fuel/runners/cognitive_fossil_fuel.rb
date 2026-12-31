@@ -91,7 +91,7 @@ module Legion
               end
 
               def default_engine
-                @default_engine ||= Helpers::FuelEngine.new
+                @default_engine ||= Legion::Extensions::Agentic::Homeostasis::FossilFuel::Helpers::FuelEngine.new
               end
             end
           end

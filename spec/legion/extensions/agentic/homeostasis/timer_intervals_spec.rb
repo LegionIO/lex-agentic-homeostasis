@@ -2,6 +2,8 @@
 
 $LOADED_FEATURES << 'legion/extensions/actors/every'
 
+require 'legion/extensions/agentic/homeostasis/core/actors/regulate'
+require 'legion/extensions/agentic/homeostasis/homeostasis/actors/correct'
 require 'legion/extensions/agentic/homeostasis/fatigue_model/actors/update'
 require 'legion/extensions/agentic/homeostasis/metabolism/actors/cycle'
 require 'legion/extensions/agentic/homeostasis/neural_oscillation/actors/tick'
@@ -13,6 +15,8 @@ require 'legion/extensions/agentic/homeostasis/tide/actors/tide_cycle'
 
 RSpec.describe Legion::Extensions::Agentic::Homeostasis do
   [
+    [Legion::Extensions::Agentic::Homeostasis::Core::Actor::Regulate, :timers, :regulate_seconds, 30],
+    [Legion::Extensions::Agentic::Homeostasis::Homeostasis::Actor::Correct, :timers, :correct_seconds, 30],
     [Legion::Extensions::Agentic::Homeostasis::FatigueModel::Actor::Update, :timers, :fatigue_model_update_seconds, 60],
     [Legion::Extensions::Agentic::Homeostasis::Metabolism::Actor::Cycle, :timers, :metabolism_cycle_seconds, 120],
     [Legion::Extensions::Agentic::Homeostasis::NeuralOscillation::Actor::Tick, :timers, :neural_oscillation_tick_seconds, 5],

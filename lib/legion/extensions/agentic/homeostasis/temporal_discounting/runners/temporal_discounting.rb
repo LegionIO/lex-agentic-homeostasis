@@ -24,6 +24,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} result=created duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -38,6 +40,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} success=#{reply[:success]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -52,6 +56,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} success=#{reply[:success]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -70,6 +76,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} result=complete duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -84,6 +92,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} success=#{reply[:success]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -97,6 +107,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} rewards=#{report[:total_rewards]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -110,6 +122,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} result=updated duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -123,6 +137,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} count=#{reply[:count]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -139,6 +155,8 @@ module Legion
                          "duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -152,6 +170,8 @@ module Legion
                 log.info("[temporal_discounting] action=#{__method__} rewards=#{stats[:total_rewards]} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :warn, operation: __method__)
                 { success: false, error: e.message }
               end
@@ -159,7 +179,7 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::DiscountingEngine.new
+                @engine ||= Legion::Extensions::Agentic::Homeostasis::TemporalDiscounting::Helpers::DiscountingEngine.new
               end
             end
           end

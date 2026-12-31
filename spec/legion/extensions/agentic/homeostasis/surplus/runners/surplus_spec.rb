@@ -20,17 +20,20 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Surplus::Runners::Surpl
   describe '#allocate_surplus' do
     it 'allocates surplus for a valid activity type' do
       result = client.allocate_surplus(activity_type: :exploration, amount: 0.1)
+      expect(result).to include(success: true)
       expect(result[:allocated]).to be true
       expect(result[:allocation_id]).to match(/\A[0-9a-f-]{36}\z/)
     end
 
     it 'returns error for invalid activity type' do
       result = client.allocate_surplus(activity_type: :bogus, amount: 0.1)
+      expect(result).to include(success: false)
       expect(result[:allocated]).to be false
     end
 
     it 'uses default amount of SURPLUS_THRESHOLD' do
       result = client.allocate_surplus(activity_type: :creative)
+      expect(result).to include(success: true)
       expect(result[:allocated]).to be true
     end
   end
@@ -44,6 +47,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Surplus::Runners::Surpl
 
     it 'returns not_found for unknown allocation id' do
       result = client.release_surplus(allocation_id: 'no-such-id')
+      expect(result).to include(success: false)
       expect(result[:released]).to be false
       expect(result[:reason]).to eq(:not_found)
     end

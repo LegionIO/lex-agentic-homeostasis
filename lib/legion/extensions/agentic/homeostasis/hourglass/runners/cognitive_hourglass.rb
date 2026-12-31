@@ -57,7 +57,7 @@ module Legion
                 { success: false, error: e.message }
               end
 
-              def flow_tick(rate: Helpers::Constants::FLOW_RATE, engine: nil, **)
+              def flow_tick(rate: Legion::Extensions::Agentic::Homeostasis::Hourglass::Helpers::Constants::FLOW_RATE, engine: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 eng    = engine || hourglass_engine
                 result = eng.flow_tick(rate.to_f)
@@ -118,7 +118,7 @@ module Legion
               private
 
               def hourglass_engine
-                @hourglass_engine ||= Helpers::HourglassEngine.new
+                @hourglass_engine ||= Legion::Extensions::Agentic::Homeostasis::Hourglass::Helpers::HourglassEngine.new
               end
             end
           end

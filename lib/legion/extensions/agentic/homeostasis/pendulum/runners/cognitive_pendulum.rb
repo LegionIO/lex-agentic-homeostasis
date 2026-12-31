@@ -13,19 +13,20 @@ module Legion
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
-              def create_pendulum(pole_pair:, amplitude: 0.5, period: 10.0, damping: Helpers::Constants::DAMPING_RATE, **)
+              def create_pendulum(pole_pair:, amplitude: 0.5, period: 10.0,
+                                  damping: Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::Constants::DAMPING_RATE, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
-                unless Helpers::Constants.valid_pole_pair?(pole_pair)
+                unless Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::Constants.valid_pole_pair?(pole_pair)
                   log.warn("[pendulum] action=#{__method__} reason=invalid_pole_pair")
-                  return { success: false, error: :invalid_pole_pair, valid_pairs: Helpers::Constants::POLE_PAIRS.keys }
+                  return { success: false, error: :invalid_pole_pair, valid_pairs: Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::Constants::POLE_PAIRS.keys }
                 end
 
                 raise ArgumentError, 'amplitude must be 0.0..1.0' unless amplitude.between?(0.0, 1.0)
                 raise ArgumentError, 'period must be positive' unless period.positive?
 
-                if pendulum_engine.count >= Helpers::Constants::MAX_PENDULUMS
+                if pendulum_engine.count >= Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::Constants::MAX_PENDULUMS
                   log.warn("[pendulum] action=#{__method__} reason=max_pendulums_reached")
-                  return { success: false, error: :max_pendulums_reached, max: Helpers::Constants::MAX_PENDULUMS }
+                  return { success: false, error: :max_pendulums_reached, max: Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::Constants::MAX_PENDULUMS }
                 end
 
                 pendulum = pendulum_engine.create_pendulum(
@@ -171,7 +172,7 @@ module Legion
               private
 
               def pendulum_engine
-                @pendulum_engine ||= Helpers::PendulumEngine.new
+                @pendulum_engine ||= Legion::Extensions::Agentic::Homeostasis::Pendulum::Helpers::PendulumEngine.new
               end
             end
           end

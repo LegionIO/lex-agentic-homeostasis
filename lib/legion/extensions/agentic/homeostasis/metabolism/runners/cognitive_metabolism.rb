@@ -13,8 +13,8 @@ module Legion
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
-              def create_reserve(max_energy: Helpers::Constants::MAX_ENERGY,
-                                 metabolic_rate: Helpers::Constants::RESTING_METABOLIC_RATE,
+              def create_reserve(max_energy: Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::Constants::MAX_ENERGY,
+                                 metabolic_rate: Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::Constants::RESTING_METABOLIC_RATE,
                                  efficiency: 1.0, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 reserve = engine.create_reserve(max_energy: max_energy, metabolic_rate: metabolic_rate, efficiency: efficiency)
@@ -130,6 +130,8 @@ module Legion
                   log.debug("[cognitive_metabolism] auto-cycle: reserve=#{id} state=#{result[:reserve_state]}")
                   results << result
                 rescue StandardError => e
+                  raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                   handle_exception(e, level: :error, operation: __method__)
                   failures << { reserve_id: id, error: e.message }
                 end
@@ -141,6 +143,8 @@ module Legion
                 log.info("[metabolism] action=#{__method__} cycled=#{results.size} failed=#{failures.size} duration_ms=#{elapsed_ms.round(3)}")
                 reply
               rescue StandardError => e
+                raise if e.is_a?(NameError) || e.is_a?(TypeError)
+
                 handle_exception(e, level: :error, operation: __method__)
                 { success: false, cycled: 0, reserves: 0, results: [], failures: [], error: e.message }
               end
@@ -148,7 +152,7 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::MetabolismEngine.new
+                @engine ||= Legion::Extensions::Agentic::Homeostasis::Metabolism::Helpers::MetabolismEngine.new
               end
             end
           end

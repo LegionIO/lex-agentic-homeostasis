@@ -10,7 +10,7 @@ module Legion
           module Runners
             module CognitiveRhythm
               include Legion::Logging::Helper
-              include Helpers::Constants
+              include Legion::Extensions::Agentic::Homeostasis::Rhythm::Helpers::Constants
               include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
 
               def add_cognitive_rhythm(name:, rhythm_type:, dimension:, period: nil,
@@ -131,7 +131,7 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::RhythmEngine.new
+                @engine ||= Legion::Extensions::Agentic::Homeostasis::Rhythm::Helpers::RhythmEngine.new
               end
             end
           end

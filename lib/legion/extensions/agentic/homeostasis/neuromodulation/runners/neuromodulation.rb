@@ -16,7 +16,7 @@ module Legion
               def boost_modulator(name:, amount:, reason: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 mod_name = name.to_sym
-                unless Helpers::Constants::MODULATORS.include?(mod_name)
+                unless Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::MODULATORS.include?(mod_name)
                   log.warn("[neuromodulation] action=#{__method__} reason=unknown_modulator")
                   return { success: false, error: "Unknown modulator: #{name}" }
                 end
@@ -37,7 +37,7 @@ module Legion
               def suppress_modulator(name:, amount:, reason: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 mod_name = name.to_sym
-                unless Helpers::Constants::MODULATORS.include?(mod_name)
+                unless Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::MODULATORS.include?(mod_name)
                   log.warn("[neuromodulation] action=#{__method__} reason=unknown_modulator")
                   return { success: false, error: "Unknown modulator: #{name}" }
                 end
@@ -59,7 +59,7 @@ module Legion
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[neuromodulation] action=#{__method__} source=modulators")
                 mod_name = name.to_sym
-                unless Helpers::Constants::MODULATORS.include?(mod_name)
+                unless Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::MODULATORS.include?(mod_name)
                   log.warn("[neuromodulation] action=#{__method__} reason=unknown_modulator")
                   return { success: false, error: "Unknown modulator: #{name}" }
                 end
@@ -100,7 +100,7 @@ module Legion
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[neuromodulation] action=#{__method__} check=optimal_range")
                 mod_name = name.to_sym
-                unless Helpers::Constants::MODULATORS.include?(mod_name)
+                unless Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::MODULATORS.include?(mod_name)
                   log.warn("[neuromodulation] action=#{__method__} reason=unknown_modulator")
                   return { success: false, error: "Unknown modulator: #{name}" }
                 end
@@ -111,7 +111,7 @@ module Legion
                   modulator: mod_name,
                   optimal:   optimal,
                   level:     neuromod_system.level(mod_name).round(4),
-                  range:     Helpers::Constants::OPTIMAL_RANGES[mod_name].to_s
+                  range:     Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::OPTIMAL_RANGES[mod_name].to_s
                 }
                 elapsed_ms = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond) - started
                 log.info("[neuromodulation] action=#{__method__} optimal=#{reply[:optimal]} duration_ms=#{elapsed_ms.round(3)}")
@@ -147,7 +147,7 @@ module Legion
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 log.debug("[neuromodulation] action=#{__method__} limit=#{limit}")
                 mod_name = name.to_sym
-                unless Helpers::Constants::MODULATORS.include?(mod_name)
+                unless Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::Constants::MODULATORS.include?(mod_name)
                   log.warn("[neuromodulation] action=#{__method__} reason=unknown_modulator")
                   return { success: false, error: "Unknown modulator: #{name}" }
                 end
@@ -195,7 +195,7 @@ module Legion
               private
 
               def neuromod_system
-                @neuromod_system ||= Helpers::ModulatorSystem.new
+                @neuromod_system ||= Legion::Extensions::Agentic::Homeostasis::Neuromodulation::Helpers::ModulatorSystem.new
               end
             end
           end

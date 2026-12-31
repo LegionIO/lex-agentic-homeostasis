@@ -67,7 +67,7 @@ module Legion
                 { success: false, error: e.message }
               end
 
-              def intensify(storm_id:, rate: Helpers::Constants::PRESSURE_CHANGE_RATE, engine: nil, **)
+              def intensify(storm_id:, rate: Legion::Extensions::Agentic::Homeostasis::Weather::Helpers::Constants::PRESSURE_CHANGE_RATE, engine: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
                 eng   = engine || weather_engine
                 storm = eng.intensify_storm(storm_id: storm_id.to_s, rate: rate.to_f)
@@ -136,7 +136,7 @@ module Legion
               private
 
               def weather_engine
-                @weather_engine ||= Helpers::WeatherEngine.new
+                @weather_engine ||= Legion::Extensions::Agentic::Homeostasis::Weather::Helpers::WeatherEngine.new
               end
             end
           end

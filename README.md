@@ -82,7 +82,9 @@ target only for that subsystem. Gain and tolerance changes preserve learned
 targets. An idle tick keeps the previous modulation and load. The regulator
 uses measured accuracy and never substitutes prediction confidence. Only
 subsystems with valid observations on this tick can adapt their learned targets.
-Regulation and reporting operations return a hash with `success: true` on completion.
+Runner operations return a hash with an explicit `success` flag alongside their existing
+result fields. A rejected mutation returns `success: false`; programming errors propagate
+to the host instead of masquerading as a completed maintenance cycle.
 
 Regulation health and load use the subsystems measured on that tick. With
 no measurements, `regulate` returns `health_label: :unknown` and a nil

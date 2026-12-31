@@ -30,7 +30,7 @@ module Legion
 
               def activate_band(oscillator_id:, band:, amount: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
-                amt = amount || Helpers::Constants::DEFAULT_POWER
+                amt = amount || Legion::Extensions::Agentic::Homeostasis::NeuralOscillation::Helpers::Constants::DEFAULT_POWER
                 log.debug("[neural_oscillation] activate: osc=#{oscillator_id} band=#{band}")
                 osc = network.activate_band(oscillator_id: oscillator_id, band: band.to_sym, amount: amt)
                 reply = if osc
@@ -46,7 +46,7 @@ module Legion
 
               def suppress_band(oscillator_id:, band:, amount: nil, **)
                 started = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :float_millisecond)
-                amt = amount || Helpers::Constants::DEFAULT_POWER
+                amt = amount || Legion::Extensions::Agentic::Homeostasis::NeuralOscillation::Helpers::Constants::DEFAULT_POWER
                 log.debug("[neural_oscillation] suppress: osc=#{oscillator_id} band=#{band}")
                 osc = network.suppress_band(oscillator_id: oscillator_id, band: band.to_sym, amount: amt)
                 reply = if osc
@@ -140,7 +140,7 @@ module Legion
               private
 
               def network
-                @network ||= Helpers::OscillationNetwork.new
+                @network ||= Legion::Extensions::Agentic::Homeostasis::NeuralOscillation::Helpers::OscillationNetwork.new
               end
             end
           end
