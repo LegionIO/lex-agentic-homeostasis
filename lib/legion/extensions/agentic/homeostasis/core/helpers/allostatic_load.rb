@@ -2,6 +2,7 @@
 
 require 'legion/extensions/agentic/homeostasis/settings'
 require 'legion/extensions/agentic/homeostasis/core/helpers/regulation_validation'
+require 'legion/extensions/agentic/homeostasis/core/helpers/regulator'
 
 module Legion
   module Extensions
@@ -22,7 +23,16 @@ module Legion
               def update(regulator)
                 load = Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:allostatic]
                 Legion::Extensions::Agentic::Homeostasis::Core::Helpers::RegulationValidation.validate_load!(load: load)
-                in_tolerance, deviating = regulator.setpoints.values.partition(&:within_tolerance?)
+                # Standalone adapters can supply an already-measured set via
+                # the original setpoints interface.
+                points = if regulator.is_a?(Legion::Extensions::Agentic::Homeostasis::Core::Helpers::Regulator)
+                           regulator.measured_setpoints
+                         else
+                           regulator.setpoints
+                         end
+                return @load if points.empty?
+
+                in_tolerance, deviating = points.values.partition(&:within_tolerance?)
 
                 accumulation = deviating.sum { |sp| sp.deviation_ratio * load[:accumulation] }
                 recovery = in_tolerance.size * load[:decay_rate]

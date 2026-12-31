@@ -19,9 +19,14 @@ module Legion
               end
 
               def time
-                seconds = Legion::Extensions::Agentic::Homeostasis.settings[:timers][:regulate_seconds]
-                return seconds if seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
+                timers = Legion::Extensions::Agentic::Homeostasis.settings[:timers]
+                seconds = timers[:regulate_seconds] if timers.is_a?(Hash)
+                if seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
+                  log.debug("Timer function=#{runner_function} interval_seconds=#{seconds}")
+                  return seconds
+                end
 
+                log.warn("Timer function=#{runner_function} reason=invalid_interval")
                 raise ArgumentError, 'regulate_seconds must be positive and finite'
               end
 

@@ -100,6 +100,49 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
       expect(client.modulation_for(subsystem: :cognitive_load)[:setpoint][:current_value]).to eq(0.9)
     end
 
+    it 'does not manufacture recovery from six unmeasured setpoints or charge a stale deviation' do
+      5.times { client.regulate(tick_results: { elapsed: 5, budget: 5 }) }
+      expect(client.homeostasis_stats).to include(subsystems_measured: 1, subsystems_deviating: 1, regulation_health: 0.0)
+      expect(client.allostatic_status[:load]).to be_within(1e-9).of(0.5)
+      expect(client.regulate(tick_results: {})).to include(regulation_health: nil, health_label: :unknown, worst_deviation: nil)
+      expect(client.allostatic_status[:history_size]).to eq(5)
+      next_tick = client.regulate(tick_results: { emotional_evaluation: { arousal: 0.4 } })
+      expect(next_tick[:allostatic_load]).to be_within(1e-9).of(0.48)
+      expect(next_tick[:regulation_health]).to eq(1.0)
+    end
+
+    it 'recovers after cheap ticks without making short work the new budget' do
+      5.times { client.regulate(tick_results: { elapsed: 5, budget: 5 }) }
+      target = client.regulator.setpoints.fetch(:cognitive_load).target
+      cheap = client.regulate(tick_results: { elapsed: 0.2, budget: 5.0 })
+      expect(cheap).to include(regulation_health: 1.0, health_label: :stable)
+      expect(cheap.dig(:signals, :cognitive_load)).to include(type: :amplify, within_tolerance: true)
+      expect(cheap[:allostatic_load]).to be_within(1e-9).of(0.48)
+      30.times { client.regulate(tick_results: { elapsed: 0, budget: 5 }) }
+      expect(client.allostatic_status[:load]).to eq(0.0)
+      expect(client.regulator.setpoints.fetch(:cognitive_load).target).to eq(target)
+    end
+
+    it 'keeps prior health separate from measured trust changes' do
+      result = client.regulate(tick_results: { previous_cognitive_health: 0.35, post_tick_reflection: { cognitive_health: 0.2 } })
+      expect(result).to include(previous_cognitive_health: 0.35, signals: {})
+      [-0.9, 0.9].each do |drift|
+        signal = client.regulate(tick_results: { social_cognition: { trust_drift: drift } })
+        expect(signal.dig(:signals, :trust_stability, :type)).to eq(:amplify)
+      end
+      expect(client.regulate(tick_results: { social_cognition: { trust_drift: 0.0 } }).dig(:signals, :trust_stability, :type)).to eq(:dampen)
+    end
+
+    it 'requires explicit pruning counts and ignores stale or failed observations' do
+      rows = [{ total: 8 }, { total: 8, pruned: 0, deferred: true }, { total: 8, pruned: 1, status: :failed }]
+      rows.each do |row|
+        tick = { memory_consolidation: row, previous_cognitive_health: Float::NAN, social_cognition: { trust_drift: 2 } }
+        expect(client.regulate(tick_results: tick)).to include(previous_cognitive_health: nil, signals: {})
+      end
+      valid = client.regulate(tick_results: { memory_consolidation: { total: 8, pruned: 0 } })
+      expect(valid[:signals]).to have_key(:memory_health)
+    end
+
     it 'regulates on measured rolling accuracy even when the prediction was highly confident' do
       result = client.regulate(tick_results: { prediction_engine: { confidence: 0.98, rolling_accuracy: 0.10 } })
       expect(result.dig(:signals, :prediction_accuracy, :type)).to eq(:amplify)
@@ -224,15 +267,15 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::Core::Runners::Homeosta
       with_regulation(max_deviation: 1.0, health: { stable: 0.7 }, history_limit: 2,
                       allostatic: { healthy: 0.1, elevated: 0.2, critical: 0.3, decay_rate: 0.01, accumulation: 0.2, history_limit: 1 }) do
         first = client.regulate(tick_results: tick)
-        expect(first).to include(health_label: :stable, allostatic_class: :critical)
-        expect(first[:allostatic_load]).to be_within(1e-9).of(0.35)
+        expect(first).to include(health_label: :critical, allostatic_class: :critical)
+        expect(first[:allostatic_load]).to be_within(1e-9).of(0.4)
         expect(first.dig(:worst_deviation, :deviation_ratio)).to eq(1.0)
         2.times { client.regulate(tick_results: tick) }
         expect(client.regulator.setpoints[:prediction_accuracy].history.size).to eq(2)
         expect(client.allostatic_status).to include(peak_load: 1.0, history_size: 1)
       end
       result = client.regulate(tick_results: { elapsed: 6, budget: 10, prediction_engine: { accuracy: 0.6 } })
-      expect(result[:allostatic_load]).to be_within(1e-9).of(0.86)
+      expect(result[:allostatic_load]).to be_within(1e-9).of(0.96)
       expect(client.allostatic_status[:peak_load]).to eq(1.0)
     end
 

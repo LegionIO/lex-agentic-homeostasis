@@ -47,10 +47,17 @@ module Legion
               end
 
               def within_tolerance?
+                # A short tick has spare capacity. Only exceeding the
+                # configured upper limit counts as cognitive overload.
+                return @current_value <= @target + @tolerance if @name == :cognitive_load
+
                 @error.abs <= @tolerance
               end
 
               def adapt_target(alpha: Legion::Extensions::Agentic::Homeostasis.settings[:regulation][:adaptation_alpha], **)
+                # Tick and the scheduler must share the configured budget.
+                return @target if @name == :cognitive_load
+
                 @target += (alpha * @error)
                 @target = @target.clamp(0.0, 1.0)
               end
@@ -91,6 +98,7 @@ module Legion
 
               def deviation(maximum:)
                 return 0.0 if @tolerance.zero?
+                return 0.0 if @name == :cognitive_load && @error.negative?
 
                 (@error.abs / @tolerance).clamp(0.0, maximum)
               end

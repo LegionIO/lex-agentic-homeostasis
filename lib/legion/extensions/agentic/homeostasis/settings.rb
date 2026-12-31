@@ -18,7 +18,11 @@ module Legion
 
         def self.default_settings(**)
           {
-            timers:      { regulate_seconds: 30, correct_seconds: 30 },
+            timers:      {
+              regulate_seconds: 30, correct_seconds: 30, fatigue_model_update_seconds: 60, metabolism_cycle_seconds: 120,
+              neural_oscillation_tick_seconds: 5, neuromodulation_drift_seconds: 30, surplus_replenish_seconds: 60,
+              tectonics_drift_tick_seconds: 60, tempo_adapt_seconds: 60, tide_cycle_seconds: 60
+            },
             trends:      {
               minimum_samples: 3, setpoint_window: 10, setpoint_threshold: 0.01,
               load_window: 20, load_threshold: 0.05, recovery_window: 5

@@ -51,6 +51,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::FatigueModel::Runners::
     it 'recovers all channels and returns stats' do
       before_fatigue = client.overall_fatigue_report[:overall_fatigue]
       result = client.rest_all_channels
+      expect(result).to include(success: true)
       expect(result[:overall_fatigue]).to be > before_fatigue
     end
   end
@@ -126,6 +127,7 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::FatigueModel::Runners::
     it 'rests depleted channels and returns stats' do
       before_fatigue = client.overall_fatigue_report[:overall_fatigue]
       result = client.update_cognitive_fatigue_model
+      expect(result).to include(success: true)
       expect(result[:overall_fatigue]).to be > before_fatigue
     end
 
@@ -140,6 +142,15 @@ RSpec.describe Legion::Extensions::Agentic::Homeostasis::FatigueModel::Runners::
       result = client.update_cognitive_fatigue_model
       expect(result[:rested]).to be < Legion::Extensions::Agentic::Homeostasis::FatigueModel::Helpers::Constants::CHANNELS.size
     end
+  end
+
+  it 'reports runtime failure while allowing programming errors to propagate' do
+    engine = instance_double(Legion::Extensions::Agentic::Homeostasis::FatigueModel::Helpers::FatigueEngine)
+    allow(client).to receive(:engine).and_return(engine)
+    allow(engine).to receive(:channels_needing_rest).and_raise(RuntimeError, 'unavailable')
+    expect(client.update_cognitive_fatigue_model).to include(success: false, rested: 0, error: 'unavailable')
+    allow(engine).to receive(:channels_needing_rest).and_raise(NoMethodError, 'invalid implementation')
+    expect { client.update_cognitive_fatigue_model }.to raise_error(NoMethodError, 'invalid implementation')
   end
 
   describe '#cognitive_fatigue_model_stats' do
